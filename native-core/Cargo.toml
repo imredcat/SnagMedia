@@ -1,0 +1,18 @@
+[package]
+name = "snagmedia-native"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+futures-util = "0.3"
+napi = { version = "2", default-features = false, features = ["napi4", "async", "tokio_rt"] }
+napi-derive = "2"
+reqwest = { version = "0.12", default-features = false, features = ["stream", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "fs", "io-util", "sync", "time"] }
+walkdir = "2"
+
+[build-dependencies]
+napi-build = "2"

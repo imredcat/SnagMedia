@@ -1,0 +1,33 @@
+{
+  "name": "snagmedia",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cross-platform web media downloader with built-in browser, file explorer, and media player",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc -b",
+    "build:native": "pnpm --filter snagmedia-native build",
+    "build:native:debug": "pnpm --filter snagmedia-native build:debug"
+  },
+  "dependencies": {
+    "lucide-react": "^0.469.0",
+    "snagmedia-native": "workspace:*"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^2.18.4",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^3.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

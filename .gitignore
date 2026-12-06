@@ -1,0 +1,7 @@
+node_modules/
+out/
+dist/
+*.node
+target/
+.DS_Store
+*.log

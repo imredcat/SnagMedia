@@ -1,0 +1,118 @@
+export interface NativeRuntimeInfo {
+    version: string;
+    os: string;
+    arch: string;
+}
+export interface ExplorerFileEntry {
+    name: string;
+    path: string;
+    isDir: boolean;
+    size: number;
+    modifiedMs: number;
+    mediaType: string;
+}
+export type SniffedMediaType = 'video' | 'audio' | 'image' | 'stream';
+export interface DetectedMediaItem {
+    id: string;
+    tabId: string;
+    url: string;
+    type: SniffedMediaType;
+    mimeType: string;
+    size: number | null;
+    source: 'network' | 'dom';
+    filename: string;
+    detectedAt: number;
+}
+export interface BrowserTabInfo {
+    id: string;
+    title: string;
+    url: string;
+    isLoading: boolean;
+    canGoBack: boolean;
+    canGoForward: boolean;
+}
+export interface BrowserBounds {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+export type DownloadEngineType = 'rust' | 'ytdlp';
+export type DownloadStatus = 'queued' | 'downloading' | 'completed' | 'error' | 'canceled';
+export interface DownloadRequest {
+    url: string;
+    filename?: string;
+    mediaType?: SniffedMediaType | 'page';
+    referer?: string;
+    engine?: DownloadEngineType;
+    audioOnly?: boolean;
+}
+export interface DownloadTask {
+    id: string;
+    url: string;
+    filename: string;
+    mediaType: SniffedMediaType | 'page';
+    engine: DownloadEngineType;
+    status: DownloadStatus;
+    downloadedBytes: number;
+    totalBytes: number;
+    speedBps: number;
+    progress: number;
+    filePath: string;
+    error?: string;
+    createdAt: number;
+}
+export interface QuickDirectory {
+    label: string;
+    path: string;
+}
+export interface BookmarkItem {
+    id: string;
+    title: string;
+    url: string;
+    createdAt: number;
+}
+export interface SnagMediaAPI {
+    getNativeInfo: () => Promise<NativeRuntimeInfo>;
+    getDefaultDownloadsDir: () => Promise<string>;
+    getQuickDirectories: () => Promise<QuickDirectory[]>;
+    selectDirectory: () => Promise<string | null>;
+    listDirectory: (dirPath: string) => Promise<ExplorerFileEntry[]>;
+    renameFile: (oldPath: string, newName: string) => Promise<string>;
+    trashFile: (filePath: string) => Promise<void>;
+    getParentDir: (dirPath: string) => Promise<string>;
+    extractAudioFromVideo: (videoPath: string) => Promise<string>;
+    getPlatform: () => NodeJS.Platform;
+    listBookmarks: () => Promise<BookmarkItem[]>;
+    addBookmark: (title: string, url: string) => Promise<BookmarkItem[]>;
+    removeBookmark: (idOrUrl: string) => Promise<BookmarkItem[]>;
+    createTab: (url?: string) => Promise<BrowserTabInfo[]>;
+    closeTab: (tabId: string) => Promise<BrowserTabInfo[]>;
+    switchTab: (tabId: string) => Promise<void>;
+    navigateTab: (tabId: string, url: string) => Promise<void>;
+    goBack: (tabId: string) => Promise<void>;
+    goForward: (tabId: string) => Promise<void>;
+    reloadTab: (tabId: string) => Promise<void>;
+    setBrowserBounds: (bounds: BrowserBounds) => Promise<void>;
+    setBrowserVisible: (visible: boolean) => Promise<void>;
+    scanDomMedia: (tabId: string) => Promise<DetectedMediaItem[]>;
+    setElementPicker: (tabId: string, enabled: boolean) => Promise<void>;
+    getDetectedMedia: (tabId: string) => Promise<DetectedMediaItem[]>;
+    clearDetectedMedia: (tabId: string) => Promise<void>;
+    startDownload: (request: DownloadRequest) => Promise<DownloadTask>;
+    cancelDownload: (taskId: string) => Promise<void>;
+    listDownloads: () => Promise<DownloadTask[]>;
+    clearCompletedDownloads: () => Promise<void>;
+    showItemInFolder: (filePath: string) => Promise<void>;
+    onTabsUpdated: (callback: (payload: {
+        tabs: BrowserTabInfo[];
+        activeTabId: string | null;
+    }) => void) => () => void;
+    onMediaDetected: (callback: (item: DetectedMediaItem) => void) => () => void;
+    onDownloadUpdated: (callback: (task: DownloadTask) => void) => () => void;
+    onPickerStateChanged: (callback: (payload: {
+        tabId: string;
+        active: boolean;
+        pickedCount?: number;
+    }) => void) => () => void;
+}

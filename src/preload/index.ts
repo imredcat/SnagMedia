@@ -1,0 +1,83 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type {
+  BookmarkItem,
+  BrowserBounds,
+  BrowserTabInfo,
+  DetectedMediaItem,
+  DownloadRequest,
+  DownloadTask,
+  SnagMediaAPI
+} from '../shared/types';
+
+const api: SnagMediaAPI = {
+  getNativeInfo: () => ipcRenderer.invoke('native:info'),
+  getDefaultDownloadsDir: () => ipcRenderer.invoke('fs:default-downloads'),
+  getQuickDirectories: () => ipcRenderer.invoke('fs:quick-directories'),
+  selectDirectory: () => ipcRenderer.invoke('fs:select-directory'),
+  listDirectory: (dirPath: string) => ipcRenderer.invoke('fs:list-directory', dirPath),
+  renameFile: (oldPath: string, newName: string) =>
+    ipcRenderer.invoke('fs:rename-file', oldPath, newName),
+  trashFile: (filePath: string) => ipcRenderer.invoke('fs:trash-file', filePath),
+  getParentDir: (dirPath: string) => ipcRenderer.invoke('fs:parent-dir', dirPath),
+  extractAudioFromVideo: (videoPath: string) =>
+    ipcRenderer.invoke('media:extract-audio', videoPath),
+  getPlatform: () => process.platform,
+
+  listBookmarks: () => ipcRenderer.invoke('bookmarks:list'),
+  addBookmark: (title: string, url: string) => ipcRenderer.invoke('bookmarks:add', title, url),
+  removeBookmark: (idOrUrl: string) => ipcRenderer.invoke('bookmarks:remove', idOrUrl),
+
+  createTab: (url?: string) => ipcRenderer.invoke('browser:create-tab', url),
+  closeTab: (tabId: string) => ipcRenderer.invoke('browser:close-tab', tabId),
+  switchTab: (tabId: string) => ipcRenderer.invoke('browser:switch-tab', tabId),
+  navigateTab: (tabId: string, url: string) => ipcRenderer.invoke('browser:navigate', tabId, url),
+  goBack: (tabId: string) => ipcRenderer.invoke('browser:go-back', tabId),
+  goForward: (tabId: string) => ipcRenderer.invoke('browser:go-forward', tabId),
+  reloadTab: (tabId: string) => ipcRenderer.invoke('browser:reload', tabId),
+  setBrowserBounds: (bounds: BrowserBounds) => ipcRenderer.invoke('browser:set-bounds', bounds),
+  setBrowserVisible: (visible: boolean) => ipcRenderer.invoke('browser:set-visible', visible),
+  scanDomMedia: (tabId: string) => ipcRenderer.invoke('browser:scan-dom', tabId),
+  setElementPicker: (tabId: string, enabled: boolean) =>
+    ipcRenderer.invoke('browser:set-element-picker', tabId, enabled),
+  getDetectedMedia: (tabId: string) => ipcRenderer.invoke('browser:get-media', tabId),
+  clearDetectedMedia: (tabId: string) => ipcRenderer.invoke('browser:clear-media', tabId),
+
+  startDownload: (request: DownloadRequest) => ipcRenderer.invoke('download:start', request),
+  cancelDownload: (taskId: string) => ipcRenderer.invoke('download:cancel', taskId),
+  listDownloads: () => ipcRenderer.invoke('download:list'),
+  clearCompletedDownloads: () => ipcRenderer.invoke('download:clear-completed'),
+  showItemInFolder: (filePath: string) => ipcRenderer.invoke('fs:show-item-in-folder', filePath),
+
+  onTabsUpdated: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { tabs: BrowserTabInfo[]; activeTabId: string | null }
+    ) => callback(payload);
+    ipcRenderer.on('browser:tabs-updated', listener);
+    return () => ipcRenderer.removeListener('browser:tabs-updated', listener);
+  },
+
+  onMediaDetected: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, item: DetectedMediaItem) =>
+      callback(item);
+    ipcRenderer.on('browser:media-detected', listener);
+    return () => ipcRenderer.removeListener('browser:media-detected', listener);
+  },
+
+  onDownloadUpdated: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, task: DownloadTask) => callback(task);
+    ipcRenderer.on('download:updated', listener);
+    return () => ipcRenderer.removeListener('download:updated', listener);
+  },
+
+  onPickerStateChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { tabId: string; active: boolean; pickedCount?: number }
+    ) => callback(payload);
+    ipcRenderer.on('browser:picker-state', listener);
+    return () => ipcRenderer.removeListener('browser:picker-state', listener);
+  }
+};
+
+contextBridge.exposeInMainWorld('snagmedia', api);

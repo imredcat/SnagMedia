@@ -1,0 +1,29 @@
+appId: com.snagmedia.app
+productName: SnagMedia
+directories:
+  buildResources: resources
+  output: dist
+files:
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!native-core/src/*'
+  - '!native-core/target/*'
+  - '!electron.vite.config.*'
+  - '!tsconfig*.json'
+asarUnpack:
+  - '**/*.node'
+  - 'resources/**'
+mac:
+  category: public.app-category.utilities
+  target:
+    - dmg
+    - zip
+win:
+  target:
+    - nsis
+    - portable
+linux:
+  category: AudioVideo
+  target:
+    - AppImage
+    - deb

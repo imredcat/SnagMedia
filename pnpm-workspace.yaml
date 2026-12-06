@@ -1,0 +1,6 @@
+packages:
+  - "native-core"
+
+allowBuilds:
+  electron: true
+  esbuild: true
