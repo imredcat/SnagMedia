@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal, RefreshCw, ArrowDownToLine, X } from 'lucide-react';
 import type { DownloadTask, ExplorerFileEntry, NativeRuntimeInfo, UpdateState } from '@shared/types';
 import AudioEditorPane from './components/AudioEditorPane';
@@ -31,6 +31,26 @@ export default function App() {
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const updateDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  const updateModalOpen = Boolean(
+    updateState &&
+      !updateDismissed &&
+      (updateState.status === 'available' ||
+        updateState.status === 'downloading' ||
+        updateState.status === 'installing' ||
+        (updateState.status === 'error' && updateState.latestVersion))
+  );
+
+  useEffect(() => {
+    const dialog = updateDialogRef.current;
+    if (!dialog) return;
+    if (updateModalOpen) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [updateModalOpen]);
 
   const isMac = window.snagmedia.getPlatform() === 'darwin';
 
@@ -146,49 +166,10 @@ export default function App() {
         <div className="titlebar-right" />
       </header>
 
-      {updateState &&
-        !updateDismissed &&
-        (updateState.status === 'available' ||
-          updateState.status === 'downloading' ||
-          updateState.status === 'installing') && (
-          <div className="update-banner" role="status" aria-live="polite">
-            <div className="update-banner-info">
-              <ArrowDownToLine size={14} aria-hidden="true" />
-              <span>
-                {updateState.status === 'downloading'
-                  ? `새 버전 v${updateState.latestVersion} 다운로드 중... (${updateState.progress ?? 0}%)`
-                  : updateState.status === 'installing'
-                    ? `새 버전 v${updateState.latestVersion} 설치 및 재시작 중...`
-                    : `새 버전 v${updateState.latestVersion}이 출시되었습니다. (현재 v${updateState.currentVersion})`}
-              </span>
-            </div>
-            <div className="update-banner-actions">
-              <button
-                type="button"
-                className="mini-btn mini-btn-primary"
-                disabled={updateState.status !== 'available'}
-                onClick={() => window.snagmedia.installUpdate()}
-              >
-                {updateState.status === 'available' ? '다운로드 및 설치' : '진행 중...'}
-              </button>
-              {updateState.status === 'available' && (
-                <button
-                  type="button"
-                  className="icon-btn-sm"
-                  aria-label="업데이트 알림 닫기"
-                  onClick={() => setUpdateDismissed(true)}
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
       <main className="workspace">
         <div className={activeTab === 'browser' ? 'pane-visible' : 'pane-hidden'}>
           <BrowserPane
-            isActive={activeTab === 'browser' && previewItem === null}
+            isActive={activeTab === 'browser' && previewItem === null && !updateModalOpen}
             downloads={downloads}
             onPlayDownloaded={handlePlayDownloaded}
             onRecordingSaved={(savedPath) => {
@@ -232,6 +213,102 @@ export default function App() {
           setActiveTab('editor');
         }}
       />
+
+      <dialog
+        ref={updateDialogRef}
+        className="update-dialog"
+        aria-labelledby="update-dialog-title"
+        onCancel={(e) => {
+          if (updateState?.status === 'downloading' || updateState?.status === 'installing') {
+            e.preventDefault();
+            return;
+          }
+          setUpdateDismissed(true);
+        }}
+      >
+        {updateState && (
+          <div className="update-dialog-box">
+            <header className="update-dialog-header">
+              <h1 id="update-dialog-title" className="update-dialog-title">
+                <ArrowDownToLine size={16} aria-hidden="true" />
+                <span>새 업데이트 v{updateState.latestVersion}</span>
+              </h1>
+              {updateState.status !== 'downloading' && updateState.status !== 'installing' && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setUpdateDismissed(true)}
+                  aria-label="업데이트 창 닫기"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
+            </header>
+
+            <div className="update-dialog-body">
+              <p className="update-version-meta">
+                현재 버전 v{updateState.currentVersion} → 최신 버전 v{updateState.latestVersion}
+              </p>
+
+              <div className="update-notes-box">
+                <h2>업데이트 내역</h2>
+                <pre className="update-notes-text">
+                  {updateState.releaseNotes?.trim() ||
+                    '최신 기능 개선 및 안정성 업데이트가 포함되어 있습니다.'}
+                </pre>
+              </div>
+
+              {(updateState.status === 'downloading' || updateState.status === 'installing') && (
+                <div className="update-progress-wrap">
+                  <div className="progress-track">
+                    <div
+                      className="progress-fill status-downloading"
+                      style={{ width: `${updateState.progress ?? 0}%` }}
+                    />
+                  </div>
+                  <p className="update-progress-label">
+                    {updateState.status === 'installing'
+                      ? '설치 및 앱 재시작 중...'
+                      : `다운로드 중... ${updateState.progress ?? 0}%`}
+                  </p>
+                </div>
+              )}
+
+              {updateState.status === 'error' && updateState.error && (
+                <div className="error-banner">{updateState.error}</div>
+              )}
+            </div>
+
+            <footer className="update-dialog-footer">
+              {updateState.status !== 'downloading' && updateState.status !== 'installing' && (
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => setUpdateDismissed(true)}
+                >
+                  나중에
+                </button>
+              )}
+              <button
+                type="button"
+                className="text-btn editor-save-btn"
+                disabled={updateState.status === 'downloading' || updateState.status === 'installing'}
+                onClick={() => window.snagmedia.installUpdate()}
+                autoFocus
+              >
+                <ArrowDownToLine size={14} aria-hidden="true" />
+                <span>
+                  {updateState.status === 'downloading'
+                    ? `다운로드 중 (${updateState.progress ?? 0}%)`
+                    : updateState.status === 'installing'
+                      ? '설치 중...'
+                      : '지금 다운로드 및 설치'}
+                </span>
+              </button>
+            </footer>
+          </div>
+        )}
+      </dialog>
 
       <footer className="statusbar">
         <div className="status-item">

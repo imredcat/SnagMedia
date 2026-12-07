@@ -8,8 +8,24 @@ import type { UpdateState } from '../shared/types';
 
 const execFileAsync = promisify(execFile);
 
-const REPO_OWNER = 'toolsinbox';
-const REPO_NAME = 'SnagMedia';
+const REPO_CANDIDATES: Array<{ owner: string; repo: string }> = [
+  { owner: 'toolsinbox', repo: 'SnagMedia' },
+  { owner: 'imredcat', repo: 'SnagMedia' }
+];
+
+async function fetchLatestRelease(): Promise<GithubReleaseResponse> {
+  let lastErr: unknown;
+  for (const target of REPO_CANDIDATES) {
+    try {
+      return await fetchJson<GithubReleaseResponse>(
+        `https://api.github.com/repos/${target.owner}/${target.repo}/releases/latest`
+      );
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('릴리스 정보를 가져올 수 없습니다.');
+}
 
 function parseVersion(raw: string): [number, number, number] {
   const cleaned = raw.trim().replace(/^v/i, '').split('-')[0];
@@ -144,9 +160,7 @@ export class AppUpdater {
   async checkForUpdates(silent = false): Promise<UpdateState> {
     this.setState({ status: 'checking', error: undefined });
     try {
-      const release = await fetchJson<GithubReleaseResponse>(
-        `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`
-      );
+      const release = await fetchLatestRelease();
       const latestVersion = release.tag_name.replace(/^v/i, '');
       const currentVersion = app.getVersion();
 
