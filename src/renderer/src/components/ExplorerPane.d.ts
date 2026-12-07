@@ -6,4 +6,5 @@ export default function ExplorerPane(props: {
     error: string | null;
     onNavigateDir: (dir: string) => Promise<void>;
     onOpenMedia: (entry: ExplorerFileEntry, siblings: ExplorerFileEntry[]) => void;
+    onEditMedia?: (entry: ExplorerFileEntry) => void;
 }): import("react").JSX.Element;

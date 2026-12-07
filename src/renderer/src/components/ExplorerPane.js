@@ -1,6 +1,6 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, ChevronDown, ChevronRight, Folder, FolderOpen, FolderSearch, Grid, List, Pencil, Play, RefreshCw, Search, Trash2, Film, Music, Image as ImageIcon, File as FileIcon } from 'lucide-react';
+import { ArrowUp, ChevronDown, ChevronRight, Folder, FolderOpen, FolderSearch, Grid, List, Pencil, Play, RefreshCw, Search, Trash2, Film, Music, Image as ImageIcon, File as FileIcon, SlidersHorizontal } from 'lucide-react';
 export function toMediaUrl(filePath) {
     return `snag-media://local?path=${encodeURIComponent(filePath)}`;
 }
@@ -23,7 +23,7 @@ function EntryIcon({ type }) {
     return _jsx(FileIcon, { size: 16, color: "#8b93a7" });
 }
 export default function ExplorerPane(props) {
-    const { currentDir, entries, error, onNavigateDir, onOpenMedia } = props;
+    const { currentDir, entries, error, onNavigateDir, onOpenMedia, onEditMedia } = props;
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('all');
     const [viewMode, setViewMode] = useState('list');
@@ -176,7 +176,7 @@ export default function ExplorerPane(props) {
                                                 setRenamingPath(null);
                                         } })) : (_jsx("span", { className: "file-name", children: entry.name })), _jsx("span", { className: "file-size", children: formatBytes(entry.size) }), _jsxs("div", { className: "file-row-actions", children: [(entry.mediaType === 'video' ||
                                                 entry.mediaType === 'audio' ||
-                                                entry.mediaType === 'image') && (_jsx("button", { className: "icon-btn-sm", onClick: () => handleOpenEntry(entry), title: "\uC5F4\uAE30 / \uC7AC\uC0DD", children: _jsx(Play, { size: 12 }) })), entry.mediaType === 'video' && (_jsx("button", { className: "icon-btn-sm", disabled: extractingPath === entry.path, onClick: () => handleExtractAudio(entry), title: "\uB3D9\uC601\uC0C1\uC5D0\uC11C MP3 \uC74C\uC6D0 \uCD94\uCD9C", children: _jsx(Music, { size: 12, className: extractingPath === entry.path ? 'spin' : '' }) })), _jsx("button", { className: "icon-btn-sm", onClick: () => {
+                                                entry.mediaType === 'image') && (_jsx("button", { className: "icon-btn-sm", onClick: () => handleOpenEntry(entry), title: "\uC5F4\uAE30 / \uC7AC\uC0DD", children: _jsx(Play, { size: 12 }) })), (entry.mediaType === 'audio' || entry.mediaType === 'video') && onEditMedia && (_jsxs("button", { type: "button", className: "mini-btn", onClick: () => onEditMedia(entry), title: "\uC624\uB514\uC624 \uD3B8\uC9D1\uAE30\uC5D0\uC11C \uD3B8\uC9D1\uD558\uAE30", children: [_jsx(SlidersHorizontal, { size: 12, "aria-hidden": "true" }), _jsx("span", { children: "\uD3B8\uC9D1\uD558\uAE30" })] })), entry.mediaType === 'video' && (_jsx("button", { className: "icon-btn-sm", disabled: extractingPath === entry.path, onClick: () => handleExtractAudio(entry), title: "\uB3D9\uC601\uC0C1\uC5D0\uC11C MP3 \uC74C\uC6D0 \uCD94\uCD9C", children: _jsx(Music, { size: 12, className: extractingPath === entry.path ? 'spin' : '' }) })), _jsx("button", { className: "icon-btn-sm", onClick: () => {
                                                     setRenamingPath(entry.path);
                                                     setRenameValue(entry.name);
                                                 }, title: "\uC774\uB984 \uBCC0\uACBD", children: _jsx(Pencil, { size: 12 }) }), _jsx("button", { className: "icon-btn-sm", onClick: () => handleTrash(entry), title: "\uD734\uC9C0\uD1B5\uC73C\uB85C \uC774\uB3D9", children: _jsx(Trash2, { size: 12 }) })] })] }, entry.path))), filtered.length === 0 && !error && (_jsx("div", { className: "empty-state", children: "\uD45C\uC2DC\uD560 \uD56D\uBAA9\uC774 \uC5C6\uC2B5\uB2C8\uB2E4." }))] })) : (_jsx("div", { className: "file-grid", children: filtered.map((entry) => (_jsxs("div", { className: "grid-card", onDoubleClick: () => handleOpenEntry(entry), children: [_jsx("div", { className: "grid-thumb", children: entry.mediaType === 'image' ? (_jsx("img", { src: toMediaUrl(entry.path), alt: entry.name, loading: "lazy" })) : (_jsx(EntryIcon, { type: entry.mediaType })) }), _jsx("div", { className: "grid-title", title: entry.name, children: entry.name })] }, entry.path))) }))] })] }));

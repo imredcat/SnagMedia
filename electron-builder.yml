@@ -13,12 +13,17 @@ files:
 asarUnpack:
   - '**/*.node'
   - 'resources/**'
+extraResources:
+  - from: resources/bin
+    to: bin
 mac:
+  icon: resources/icon.icns
   category: public.app-category.utilities
   target:
     - dmg
     - zip
 win:
+  icon: resources/icon.ico
   target:
     - nsis
     - portable

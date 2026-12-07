@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Outer brass rim gradients -->
+    <linearGradient id="brassOuter" x1="18%" y1="12%" x2="82%" y2="88%">
+      <stop offset="0%" stop-color="#f7e6c4"/>
+      <stop offset="22%" stop-color="#d4b37a"/>
+      <stop offset="50%" stop-color="#8c6e3e"/>
+      <stop offset="78%" stop-color="#c9a76e"/>
+      <stop offset="100%" stop-color="#594322"/>
+    </linearGradient>
+
+    <linearGradient id="brassBevel" x1="20%" y1="15%" x2="80%" y2="85%">
+      <stop offset="0%" stop-color="#fff0d1"/>
+      <stop offset="35%" stop-color="#c8a66d"/>
+      <stop offset="70%" stop-color="#6e532b"/>
+      <stop offset="100%" stop-color="#b8955c"/>
+    </linearGradient>
+
+    <linearGradient id="brassInnerLip" x1="15%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#4a381d"/>
+      <stop offset="50%" stop-color="#b59259"/>
+      <stop offset="100%" stop-color="#f0dcB5"/>
+    </linearGradient>
+
+    <!-- Dark charcoal recessed face -->
+    <radialGradient id="charcoalFace" cx="42%" cy="34%" r="68%">
+      <stop offset="0%" stop-color="#2c2b29"/>
+      <stop offset="65%" stop-color="#1d1c1a"/>
+      <stop offset="100%" stop-color="#11100f"/>
+    </radialGradient>
+
+    <!-- Subtle inner shadow around face edge -->
+    <radialGradient id="faceShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="82%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="96%" stop-color="#000000" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.85"/>
+    </radialGradient>
+
+    <!-- Warm ivory-cream emblem fill -->
+    <linearGradient id="ivoryCream" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#faf3e3"/>
+      <stop offset="100%" stop-color="#ece0c4"/>
+    </linearGradient>
+
+    <!-- Drop shadow under entire medallion -->
+    <filter id="medallionShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#000000" flood-opacity="0.65"/>
+    </filter>
+
+    <!-- Subtle matte texture for face & metal -->
+    <filter id="vintageGrain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="4" seed="7" result="noise"/>
+      <feColorMatrix type="matrix" values="
+        0 0 0 0 0.5
+        0 0 0 0 0.45
+        0 0 0 0 0.38
+        0 0 0 0.08 0" in="noise" result="coloredNoise"/>
+      <feComposite operator="in" in="coloredNoise" in2="SourceGraphic" result="maskedNoise"/>
+      <feBlend mode="overlay" in="maskedNoise" in2="SourceGraphic"/>
+    </filter>
+
+    <!-- Subtle shadow behind ivory emblem -->
+    <filter id="emblemShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <!-- Base Medallion with Outer Shadow -->
+  <g filter="url(#medallionShadow)">
+    <!-- Outer brass rim -->
+    <circle cx="512" cy="512" r="466" fill="url(#brassOuter)" filter="url(#vintageGrain)"/>
+    <!-- Raised metallic bevel ring -->
+    <circle cx="512" cy="512" r="446" fill="none" stroke="url(#brassBevel)" stroke-width="22"/>
+    <!-- Inner dark groove & lip -->
+    <circle cx="512" cy="512" r="422" fill="none" stroke="url(#brassInnerLip)" stroke-width="10"/>
+
+    <!-- Dark charcoal circular face -->
+    <circle cx="512" cy="512" r="414" fill="url(#charcoalFace)" filter="url(#vintageGrain)"/>
+    <circle cx="512" cy="512" r="414" fill="url(#faceShadow)"/>
+  </g>
+
+  <!-- SnagMedia Ivory-Cream Emblem: Vintage Media Reel / Play + Capture Arrow -->
+  <g filter="url(#emblemShadow)" fill="url(#ivoryCream)">
+    <!-- Symmetric audio wave bars on left & right -->
+    <rect x="242" y="452" width="26" height="120" rx="13"/>
+    <rect x="292" y="388" width="26" height="248" rx="13"/>
+
+    <rect x="706" y="388" width="26" height="248" rx="13"/>
+    <rect x="756" y="452" width="26" height="120" rx="13"/>
+
+    <!-- Central Classic Play Triangle (visually centered) -->
+    <path d="M448 338 C448 321 467 311 482 320 L650 426 C664 435 664 455 650 464 L482 570 C467 579 448 569 448 552 Z"/>
+
+    <!-- Bottom Capture / Download Tray -->
+    <path d="M380 628 C380 616 390 606 402 606 H422 C434 606 444 616 444 628 V654 H580 V628 C580 616 590 606 602 606 H622 C634 606 644 616 644 628 V672 C644 690 630 704 612 704 H412 C394 704 380 690 380 672 Z"/>
+  </g>
+</svg>

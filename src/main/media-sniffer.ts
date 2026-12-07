@@ -7,6 +7,20 @@ const VIDEO_EXTS = ['.mp4', '.webm', '.mkv', '.mov', '.m4v', '.flv'];
 const AUDIO_EXTS = ['.mp3', '.m4a', '.aac', '.ogg', '.wav', '.flac', '.opus'];
 const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.svg', '.bmp'];
 
+function getHeader(
+  headers: Record<string, string[]> | undefined,
+  name: string
+): string {
+  if (!headers) return '';
+  const target = name.toLowerCase();
+  for (const [key, values] of Object.entries(headers)) {
+    if (key.toLowerCase() === target && values.length > 0) {
+      return values[0] ?? '';
+    }
+  }
+  return '';
+}
+
 function extractPathExtension(rawUrl: string): string {
   try {
     const pathname = new URL(rawUrl).pathname.toLowerCase();
@@ -86,13 +100,8 @@ export class MediaSniffer {
       if (!tabId) return;
       if (!details.url.startsWith('http://') && !details.url.startsWith('https://')) return;
 
-      const contentTypeHeader =
-        details.responseHeaders?.['content-type']?.[0] ??
-        details.responseHeaders?.['Content-Type']?.[0] ??
-        '';
-      const contentLengthHeader =
-        details.responseHeaders?.['content-length']?.[0] ??
-        details.responseHeaders?.['Content-Length']?.[0];
+      const contentTypeHeader = getHeader(details.responseHeaders, 'content-type');
+      const contentLengthHeader = getHeader(details.responseHeaders, 'content-length');
 
       const classified = classifyMedia(details.url, contentTypeHeader);
       if (!classified) return;
@@ -146,21 +155,68 @@ export class MediaSniffer {
         results.push({ url, type, mime });
       };
 
+      const pickFromSrcset = (srcset) => {
+        if (!srcset) return null;
+        const candidates = srcset
+          .split(',')
+          .map((part) => part.trim().split(/\\s+/)[0])
+          .filter(Boolean);
+        return candidates.length > 0 ? candidates[candidates.length - 1] : null;
+      };
+
+      const inferDirectMediaType = (href) => {
+        try {
+          const pathname = new URL(href).pathname.toLowerCase();
+          if (/\\.(m3u8|mpd)$/.test(pathname)) return { type: 'stream', mime: 'application/x-mpegurl' };
+          if (/\\.(mp4|webm|mkv|mov|m4v|flv)$/.test(pathname)) return { type: 'video', mime: 'video/mp4' };
+          if (/\\.(mp3|m4a|aac|ogg|wav|flac|opus)$/.test(pathname)) return { type: 'audio', mime: 'audio/mpeg' };
+        } catch {}
+        return null;
+      };
+
       document.querySelectorAll('video, video source').forEach((el) => {
-        const src = el.currentSrc || el.src;
-        if (src) push(src, src.includes('.m3u8') ? 'stream' : 'video', 'video/mp4');
+        const src = el.currentSrc || el.src || el.getAttribute('data-src');
+        if (src) push(src, src.includes('.m3u8') || src.includes('.mpd') ? 'stream' : 'video', 'video/mp4');
+        if (el.tagName === 'VIDEO' && el.poster) {
+          push(el.poster, 'image', 'image/jpeg');
+        }
       });
 
       document.querySelectorAll('audio, audio source').forEach((el) => {
-        const src = el.currentSrc || el.src;
+        const src = el.currentSrc || el.src || el.getAttribute('data-src');
         if (src) push(src, 'audio', 'audio/mpeg');
+      });
+
+      document.querySelectorAll('picture source[srcset]').forEach((source) => {
+        const best = pickFromSrcset(source.getAttribute('srcset'));
+        if (best) {
+          try {
+            push(new URL(best, location.href).href, 'image', 'image/unknown');
+          } catch {}
+        }
       });
 
       document.querySelectorAll('img').forEach((img) => {
         const w = img.naturalWidth || img.width;
         const h = img.naturalHeight || img.height;
-        if (w >= 48 && h >= 48) {
-          push(img.currentSrc || img.src, 'image', 'image/unknown');
+        const src =
+          img.currentSrc ||
+          img.src ||
+          img.getAttribute('data-src') ||
+          img.getAttribute('data-original') ||
+          pickFromSrcset(img.getAttribute('srcset'));
+        if (src && ((w >= 48 && h >= 48) || (!img.complete && (img.getAttribute('data-src') || img.getAttribute('data-original'))))) {
+          try {
+            push(new URL(src, location.href).href, 'image', 'image/unknown');
+          } catch {}
+        }
+      });
+
+      document.querySelectorAll('a[href]').forEach((a) => {
+        const href = a.href;
+        const matched = inferDirectMediaType(href);
+        if (matched) {
+          push(href, matched.type, matched.mime);
         }
       });
 
@@ -205,7 +261,7 @@ export class MediaSniffer {
     return this.getItems(tabId);
   }
 
-  private recordItem(input: {
+  recordItem(input: {
     tabId: string;
     url: string;
     type: SniffedMediaType;

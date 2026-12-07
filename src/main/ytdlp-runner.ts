@@ -1,7 +1,8 @@
 import { spawn, type ChildProcess } from 'child_process';
-import { existsSync } from 'fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join } from 'path';
 import { app } from 'electron';
+import { sanitizeFilename } from 'snagmedia-native';
 
 export interface YtdlpProgress {
   progress: number;
@@ -183,4 +184,216 @@ export function extractAudioWithFfmpeg(videoPath: string): Promise<string> {
       else reject(new Error(stderrText.trim() || `ffmpeg 종료 코드 ${code}`));
     });
   });
+}
+
+export async function convertRecordedBufferToMp3(
+  audioBytes: Uint8Array,
+  destDir: string,
+  title?: string
+): Promise<{ filePath: string; filename: string }> {
+  const ffmpegBin = resolveBinary('ffmpeg');
+  const now = new Date();
+  const stamp = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+    '-',
+    String(now.getHours()).padStart(2, '0'),
+    String(now.getMinutes()).padStart(2, '0'),
+    String(now.getSeconds()).padStart(2, '0')
+  ].join('');
+  const cleanTitle = sanitizeFilename((title ?? '').trim()).replace(/\.[^.]+$/, '');
+  const baseStem = cleanTitle ? `${cleanTitle}-${stamp}` : `recording-${stamp}`;
+  const destPath = uniqueAudioDestPath(join(destDir, `${baseStem}.webm`));
+  const tempPath = join(app.getPath('temp'), `snagmedia-rec-${Date.now()}.webm`);
+
+  writeFileSync(tempPath, Buffer.from(audioBytes));
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(
+        ffmpegBin,
+        ['-y', '-i', tempPath, '-vn', '-acodec', 'libmp3lame', '-q:a', '2', destPath],
+        { windowsHide: true }
+      );
+      let stderrText = '';
+      child.stderr?.on('data', (chunk: Buffer) => {
+        stderrText += chunk.toString('utf8');
+        if (stderrText.length > 1500) stderrText = stderrText.slice(-1500);
+      });
+      child.on('error', (err) => reject(new Error(`ffmpeg 실행 실패: ${err.message}`)));
+      child.on('close', (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(stderrText.trim() || `ffmpeg 종료 코드 ${code}`));
+      });
+    });
+  } finally {
+    try {
+      unlinkSync(tempPath);
+    } catch {
+      // Ignore temp cleanup errors
+    }
+  }
+
+  return { filePath: destPath, filename: basename(destPath) };
+}
+
+function runFfmpeg(args: string[]): Promise<void> {
+  const ffmpegBin = resolveBinary('ffmpeg');
+  return new Promise((resolve, reject) => {
+    const child = spawn(ffmpegBin, args, { windowsHide: true });
+    let stderrText = '';
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderrText += chunk.toString('utf8');
+      if (stderrText.length > 1500) stderrText = stderrText.slice(-1500);
+    });
+    child.on('error', (err) => reject(new Error(`ffmpeg 실행 실패: ${err.message}`)));
+    child.on('close', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(stderrText.trim() || `ffmpeg 종료 코드 ${code}`));
+    });
+  });
+}
+
+export async function pitchShiftWavBuffer(
+  wavBytes: Uint8Array,
+  sampleRate: number,
+  semitones: number
+): Promise<Uint8Array> {
+  if (semitones === 0) return wavBytes;
+  const clampedSemi = Math.max(-12, Math.min(12, semitones));
+  const pitchRatio = Math.pow(2, clampedSemi / 12);
+  const tempoRatio = Math.pow(2, -clampedSemi / 12);
+  const sr = Math.max(8000, Math.round(sampleRate || 44100));
+
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const inPath = join(app.getPath('temp'), `snagmedia-pitch-in-${stamp}.wav`);
+  const outPath = join(app.getPath('temp'), `snagmedia-pitch-out-${stamp}.wav`);
+
+  writeFileSync(inPath, Buffer.from(wavBytes));
+  try {
+    const filter = `asetrate=${(sr * pitchRatio).toFixed(2)},aresample=${sr},atempo=${tempoRatio.toFixed(6)}`;
+    await runFfmpeg(['-y', '-i', inPath, '-af', filter, '-f', 'wav', outPath]);
+    return new Uint8Array(readFileSync(outPath));
+  } finally {
+    try {
+      unlinkSync(inPath);
+    } catch {}
+    try {
+      unlinkSync(outPath);
+    } catch {}
+  }
+}
+
+export async function exportWavBufferToMp3(
+  wavBytes: Uint8Array,
+  destPath: string
+): Promise<{ filePath: string; filename: string }> {
+  const tempPath = join(app.getPath('temp'), `snagmedia-export-${Date.now()}.wav`);
+  writeFileSync(tempPath, Buffer.from(wavBytes));
+  try {
+    await runFfmpeg(['-y', '-i', tempPath, '-vn', '-acodec', 'libmp3lame', '-q:a', '2', destPath]);
+    return { filePath: destPath, filename: basename(destPath) };
+  } finally {
+    try {
+      unlinkSync(tempPath);
+    } catch {}
+  }
+}
+
+export async function decodeMediaFileToWav(filePath: string): Promise<Uint8Array> {
+  const outPath = join(
+    app.getPath('temp'),
+    `snagmedia-decode-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.wav`
+  );
+  try {
+    await runFfmpeg([
+      '-y',
+      '-i',
+      filePath,
+      '-vn',
+      '-acodec',
+      'pcm_s16le',
+      '-ar',
+      '44100',
+      '-ac',
+      '2',
+      '-f',
+      'wav',
+      outPath
+    ]);
+    return new Uint8Array(readFileSync(outPath));
+  } finally {
+    try {
+      unlinkSync(outPath);
+    } catch {}
+  }
+}
+
+export interface VideoKeepSegment {
+  start: number;
+  end: number;
+}
+
+export async function exportEditedVideoMp4(
+  sourceVideoPath: string,
+  editedAudioWav: Uint8Array,
+  segments: VideoKeepSegment[],
+  destPath: string
+): Promise<{ filePath: string; filename: string }> {
+  const tempAudioPath = join(app.getPath('temp'), `snagmedia-v-audio-${Date.now()}.wav`);
+  writeFileSync(tempAudioPath, Buffer.from(editedAudioWav));
+
+  try {
+    const validSegments = segments.filter((s) => s.end - s.start > 0.02);
+    if (validSegments.length === 0) {
+      throw new Error('내보낼 비디오 구간이 없습니다.');
+    }
+
+    const filterParts: string[] = [];
+    const concatInputs: string[] = [];
+    validSegments.forEach((seg, idx) => {
+      filterParts.push(
+        `[0:v]trim=start=${seg.start.toFixed(3)}:end=${seg.end.toFixed(3)},setpts=PTS-STARTPTS[v${idx}]`
+      );
+      concatInputs.push(`[v${idx}]`);
+    });
+
+    const filterComplex =
+      validSegments.length === 1
+        ? `${filterParts[0].replace('[v0]', '[vout]')}`
+        : `${filterParts.join(';')};${concatInputs.join('')}concat=n=${validSegments.length}:v=1:a=0[vout]`;
+
+    await runFfmpeg([
+      '-y',
+      '-i',
+      sourceVideoPath,
+      '-i',
+      tempAudioPath,
+      '-filter_complex',
+      filterComplex,
+      '-map',
+      '[vout]',
+      '-map',
+      '1:a:0',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'fast',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '192k',
+      '-shortest',
+      destPath
+    ]);
+
+    return { filePath: destPath, filename: basename(destPath) };
+  } finally {
+    try {
+      unlinkSync(tempAudioPath);
+    } catch {}
+  }
 }

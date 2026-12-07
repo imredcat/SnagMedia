@@ -14,6 +14,7 @@ const api: SnagMediaAPI = {
   getDefaultDownloadsDir: () => ipcRenderer.invoke('fs:default-downloads'),
   getQuickDirectories: () => ipcRenderer.invoke('fs:quick-directories'),
   selectDirectory: () => ipcRenderer.invoke('fs:select-directory'),
+  selectMediaFile: () => ipcRenderer.invoke('fs:select-media-file'),
   listDirectory: (dirPath: string) => ipcRenderer.invoke('fs:list-directory', dirPath),
   renameFile: (oldPath: string, newName: string) =>
     ipcRenderer.invoke('fs:rename-file', oldPath, newName),
@@ -41,6 +42,20 @@ const api: SnagMediaAPI = {
     ipcRenderer.invoke('browser:set-element-picker', tabId, enabled),
   getDetectedMedia: (tabId: string) => ipcRenderer.invoke('browser:get-media', tabId),
   clearDetectedMedia: (tabId: string) => ipcRenderer.invoke('browser:clear-media', tabId),
+  prepareAudioCapture: (tabId: string) =>
+    ipcRenderer.invoke('browser:prepare-audio-capture', tabId),
+  saveRecordedAudio: (bytes: Uint8Array, title?: string) =>
+    ipcRenderer.invoke('media:save-recorded-audio', bytes, title),
+  pitchShiftWav: (wavBytes: Uint8Array, sampleRate: number, semitones: number) =>
+    ipcRenderer.invoke('media:pitch-shift-wav', wavBytes, sampleRate, semitones),
+  decodeMediaToWav: (filePath: string) => ipcRenderer.invoke('media:decode-to-wav', filePath),
+  exportEditedMp3: (wavBytes: Uint8Array, sourcePath?: string) =>
+    ipcRenderer.invoke('media:export-edited-mp3', wavBytes, sourcePath),
+  exportEditedMp4: (
+    sourceVideoPath: string,
+    wavBytes: Uint8Array,
+    segments: Array<{ start: number; end: number }>
+  ) => ipcRenderer.invoke('media:export-edited-mp4', sourceVideoPath, wavBytes, segments),
 
   startDownload: (request: DownloadRequest) => ipcRenderer.invoke('download:start', request),
   cancelDownload: (taskId: string) => ipcRenderer.invoke('download:cancel', taskId),

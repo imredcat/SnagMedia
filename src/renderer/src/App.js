@@ -1,10 +1,11 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useEffect, useState } from 'react';
-import { Globe, FolderOpen, PlaySquare, Download, Cpu } from 'lucide-react';
+import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal } from 'lucide-react';
+import AudioEditorPane from './components/AudioEditorPane';
 import BrowserPane from './components/BrowserPane';
 import DownloadsPane from './components/DownloadsPane';
 import ExplorerPane from './components/ExplorerPane';
-import MediaViewerPane from './components/MediaViewerPane';
+import QuickMediaDialog from './components/QuickMediaDialog';
 function inferMediaType(filename, fallback) {
     const ext = filename.split('.').pop()?.toLowerCase() ?? '';
     if (['mp4', 'mkv', 'webm', 'mov', 'avi', 'flv', 'm4v'].includes(ext))
@@ -27,8 +28,8 @@ export default function App() {
     const [currentDir, setCurrentDir] = useState('');
     const [entries, setEntries] = useState([]);
     const [downloads, setDownloads] = useState([]);
-    const [viewerItem, setViewerItem] = useState(null);
-    const [viewerPlaylist, setViewerPlaylist] = useState([]);
+    const [previewItem, setPreviewItem] = useState(null);
+    const [editorFilePath, setEditorFilePath] = useState(null);
     const [error, setError] = useState(null);
     const isMac = window.snagmedia.getPlatform() === 'darwin';
     const loadDirectory = async (dir) => {
@@ -59,37 +60,11 @@ export default function App() {
                 return next;
             });
         });
-        const handleRemoveFromPlaylist = (path) => {
-            setViewerPlaylist((prev) => {
-                const idx = prev.findIndex((item) => item.path === path);
-                const next = prev.filter((item) => item.path !== path);
-                if (viewerItem?.path === path) {
-                    const replacement = next[idx] ?? next[idx - 1] ?? null;
-                    setViewerItem(replacement);
-                }
-                return next;
-            });
-        };
-        const handleAudioExtracted = (mp3Path) => {
-            const name = mp3Path.split(/[\\/]/).pop() || 'extracted.mp3';
-            const mp3Entry = {
-                name,
-                path: mp3Path,
-                isDir: false,
-                size: 0,
-                modifiedMs: Date.now(),
-                mediaType: 'audio'
-            };
-            setViewerPlaylist((prev) => prev.some((p) => p.path === mp3Path) ? prev : [...prev, mp3Entry]);
-            setViewerItem(mp3Entry);
-        };
         return () => unsubDownload();
     }, []);
     const activeDownloadCount = downloads.filter((d) => d.status === 'downloading').length;
-    const handleOpenMedia = (entry, siblings) => {
-        setViewerItem(entry);
-        setViewerPlaylist(siblings);
-        setActiveTab('viewer');
+    const handleOpenMedia = (entry, _siblings) => {
+        setPreviewItem(entry);
     };
     const handlePlayDownloaded = (task) => {
         if (!task.filePath)
@@ -107,48 +82,20 @@ export default function App() {
             modifiedMs: task.createdAt,
             mediaType
         };
-        const completedMediaPlaylist = downloads
-            .filter((d) => d.status === 'completed' && d.filePath)
-            .map((d) => ({
-            name: d.filename,
-            path: d.filePath,
-            isDir: false,
-            size: d.totalBytes || d.downloadedBytes,
-            modifiedMs: d.createdAt,
-            mediaType: inferMediaType(d.filename, d.mediaType)
-        }))
-            .filter((item) => item.mediaType !== 'other');
-        setViewerItem(entry);
-        setViewerPlaylist(completedMediaPlaylist.length > 0 ? completedMediaPlaylist : [entry]);
-        setActiveTab('viewer');
-    };
-    const handleRemoveFromPlaylist = (path) => {
-        setViewerPlaylist((prev) => {
-            const idx = prev.findIndex((item) => item.path === path);
-            const next = prev.filter((item) => item.path !== path);
-            if (viewerItem?.path === path) {
-                const replacement = next[idx] ?? next[idx - 1] ?? null;
-                setViewerItem(replacement);
-            }
-            return next;
-        });
-    };
-    const handleAudioExtracted = (mp3Path) => {
-        const name = mp3Path.split(/[\\/]/).pop() || 'extracted.mp3';
-        const mp3Entry = {
-            name,
-            path: mp3Path,
-            isDir: false,
-            size: 0,
-            modifiedMs: Date.now(),
-            mediaType: 'audio'
-        };
-        setViewerPlaylist((prev) => prev.some((p) => p.path === mp3Path) ? prev : [...prev, mp3Entry]);
-        setViewerItem(mp3Entry);
+        setPreviewItem(entry);
     };
     return (_jsxs("div", { className: "app-shell", children: [_jsxs("header", { className: `titlebar ${isMac ? 'titlebar-mac' : ''}`, children: [_jsxs("div", { className: "brand", children: [_jsx(Download, { size: 16 }), _jsx("span", { children: "SnagMedia" })] }), _jsxs("nav", { className: "mode-tabs", children: [_jsxs("button", { className: activeTab === 'browser' ? 'active' : '', onClick: () => setActiveTab('browser'), children: [_jsx(Globe, { size: 15 }), _jsx("span", { children: "\uC6F9 \uBE0C\uB77C\uC6B0\uC800" })] }), _jsxs("button", { className: activeTab === 'downloads' ? 'active' : '', onClick: () => setActiveTab('downloads'), children: [_jsx(Download, { size: 15 }), _jsxs("span", { children: ["\uB2E4\uC6B4\uB85C\uB4DC", activeDownloadCount > 0 ? ` (${activeDownloadCount})` : ''] })] }), _jsxs("button", { className: activeTab === 'explorer' ? 'active' : '', onClick: () => {
                                     setActiveTab('explorer');
                                     if (currentDir)
                                         loadDirectory(currentDir);
-                                }, children: [_jsx(FolderOpen, { size: 15 }), _jsx("span", { children: "\uD30C\uC77C \uD0D0\uC0C9\uAE30" })] }), _jsxs("button", { className: activeTab === 'viewer' ? 'active' : '', onClick: () => setActiveTab('viewer'), children: [_jsx(PlaySquare, { size: 15 }), _jsx("span", { children: "\uD50C\uB808\uC774\uC5B4 \u00B7 \uBDF0\uC5B4" })] })] }), _jsx("div", { className: "titlebar-right" })] }), _jsxs("main", { className: "workspace", children: [_jsx("div", { className: activeTab === 'browser' ? 'pane-visible' : 'pane-hidden', children: _jsx(BrowserPane, { isActive: activeTab === 'browser', downloads: downloads, onPlayDownloaded: handlePlayDownloaded }) }), activeTab === 'downloads' && (_jsx(DownloadsPane, { tasks: downloads, onPlayDownloaded: handlePlayDownloaded })), activeTab === 'explorer' && (_jsx(ExplorerPane, { currentDir: currentDir, entries: entries, error: error, onNavigateDir: loadDirectory, onOpenMedia: handleOpenMedia })), activeTab === 'viewer' && (_jsx(MediaViewerPane, { currentItem: viewerItem, playlist: viewerPlaylist, onSelectItem: setViewerItem, onRemoveFromPlaylist: handleRemoveFromPlaylist, onAudioExtracted: handleAudioExtracted }))] }), _jsxs("footer", { className: "statusbar", children: [_jsxs("div", { className: "status-item", children: [_jsx(Cpu, { size: 13 }), _jsxs("span", { children: ["Rust Core:", ' ', nativeInfo ? `v${nativeInfo.version} (${nativeInfo.os}/${nativeInfo.arch})` : '연결 중...'] })] }), _jsx("div", { className: "status-item", children: _jsxs("span", { children: ["\uD56D\uBAA9 ", entries.length, "\uAC1C"] }) })] })] }));
+                                }, children: [_jsx(FolderOpen, { size: 15 }), _jsx("span", { children: "\uD30C\uC77C \uD0D0\uC0C9\uAE30" })] }), _jsxs("button", { className: activeTab === 'editor' ? 'active' : '', onClick: () => setActiveTab('editor'), children: [_jsx(SlidersHorizontal, { size: 15 }), _jsx("span", { children: "\uD3B8\uC9D1\uAE30" })] })] }), _jsx("div", { className: "titlebar-right" })] }), _jsxs("main", { className: "workspace", children: [_jsx("div", { className: activeTab === 'browser' ? 'pane-visible' : 'pane-hidden', children: _jsx(BrowserPane, { isActive: activeTab === 'browser' && previewItem === null, downloads: downloads, onPlayDownloaded: handlePlayDownloaded, onRecordingSaved: (savedPath) => {
+                                setEditorFilePath(savedPath);
+                                setActiveTab('editor');
+                            } }) }), activeTab === 'downloads' && (_jsx(DownloadsPane, { tasks: downloads, onPlayDownloaded: handlePlayDownloaded })), activeTab === 'explorer' && (_jsx(ExplorerPane, { currentDir: currentDir, entries: entries, error: error, onNavigateDir: loadDirectory, onOpenMedia: handleOpenMedia, onEditMedia: (entry) => {
+                            setEditorFilePath(entry.path);
+                            setActiveTab('editor');
+                        } })), activeTab === 'editor' && (_jsx(AudioEditorPane, { filePath: editorFilePath, onSelectFilePath: setEditorFilePath }))] }), _jsx(QuickMediaDialog, { item: previewItem, onClose: () => setPreviewItem(null), onOpenInEditor: (item) => {
+                    setEditorFilePath(item.path);
+                    setActiveTab('editor');
+                } }), _jsxs("footer", { className: "statusbar", children: [_jsxs("div", { className: "status-item", children: [_jsx(Cpu, { size: 13 }), _jsxs("span", { children: ["\uBBF8\uB514\uC5B4 \uC5D4\uC9C4:", ' ', nativeInfo ? `v${nativeInfo.version} (${nativeInfo.os}/${nativeInfo.arch})` : '연결 중...'] })] }), _jsx("div", { className: "status-item", children: _jsxs("span", { children: ["\uD56D\uBAA9 ", entries.length, "\uAC1C"] }) })] })] }));
 }

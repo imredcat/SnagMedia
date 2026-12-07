@@ -88,6 +88,7 @@ export interface SnagMediaAPI {
   getDefaultDownloadsDir: () => Promise<string>;
   getQuickDirectories: () => Promise<QuickDirectory[]>;
   selectDirectory: () => Promise<string | null>;
+  selectMediaFile: () => Promise<string | null>;
   listDirectory: (dirPath: string) => Promise<ExplorerFileEntry[]>;
   renameFile: (oldPath: string, newName: string) => Promise<string>;
   trashFile: (filePath: string) => Promise<void>;
@@ -114,6 +115,26 @@ export interface SnagMediaAPI {
   setElementPicker: (tabId: string, enabled: boolean) => Promise<void>;
   getDetectedMedia: (tabId: string) => Promise<DetectedMediaItem[]>;
   clearDetectedMedia: (tabId: string) => Promise<void>;
+  prepareAudioCapture: (tabId: string) => Promise<boolean>;
+  saveRecordedAudio: (
+    bytes: Uint8Array,
+    title?: string
+  ) => Promise<{ filePath: string; filename: string }>;
+  pitchShiftWav: (
+    wavBytes: Uint8Array,
+    sampleRate: number,
+    semitones: number
+  ) => Promise<Uint8Array>;
+  decodeMediaToWav: (filePath: string) => Promise<Uint8Array>;
+  exportEditedMp3: (
+    wavBytes: Uint8Array,
+    sourcePath?: string
+  ) => Promise<{ filePath: string; filename: string } | null>;
+  exportEditedMp4: (
+    sourceVideoPath: string,
+    wavBytes: Uint8Array,
+    segments: Array<{ start: number; end: number }>
+  ) => Promise<{ filePath: string; filename: string } | null>;
 
   // Downloads
   startDownload: (request: DownloadRequest) => Promise<DownloadTask>;

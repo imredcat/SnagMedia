@@ -40,6 +40,7 @@ export class BrowserManager {
   private readonly onPickedMedia?: (items: PickedMediaPayload[]) => void;
   private readonly tabs = new Map<string, ManagedTab>();
   private activeTabId: string | null = null;
+  private captureTabId: string | null = null;
   private currentBounds: BrowserBounds = { x: 0, y: 0, width: 0, height: 0 };
   private isVisible = false;
 
@@ -171,6 +172,20 @@ export class BrowserManager {
     this.sniffer.clearItems(tabId);
   }
 
+  prepareAudioCapture(tabId: string): boolean {
+    if (!this.tabs.has(tabId)) return false;
+    this.captureTabId = tabId;
+    return true;
+  }
+
+  getCaptureFrame(): Electron.WebFrameMain | null {
+    const targetId = this.captureTabId ?? this.activeTabId;
+    if (!targetId) return null;
+    const tab = this.tabs.get(targetId);
+    if (!tab || tab.view.webContents.isDestroyed()) return null;
+    return tab.view.webContents.mainFrame;
+  }
+
   async setElementPicker(tabId: string, enabled: boolean): Promise<void> {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
@@ -232,25 +247,67 @@ export class BrowserManager {
           results.push({ url, type });
         };
 
+        const pickFromSrcset = (srcset) => {
+          if (!srcset) return null;
+          const candidates = srcset
+            .split(',')
+            .map((part) => part.trim().split(/\\s+/)[0])
+            .filter(Boolean);
+          return candidates.length > 0 ? candidates[candidates.length - 1] : null;
+        };
+
+        const inferDirectMediaType = (href) => {
+          try {
+            const pathname = new URL(href).pathname.toLowerCase();
+            if (/\\.(m3u8|mpd)$/.test(pathname)) return 'stream';
+            if (/\\.(mp4|webm|mkv|mov|m4v|flv)$/.test(pathname)) return 'video';
+            if (/\\.(mp3|m4a|aac|ogg|wav|flac|opus)$/.test(pathname)) return 'audio';
+          } catch {}
+          return null;
+        };
+
         const scanDoc = (docRoot) => {
           const nodes = [docRoot, ...docRoot.querySelectorAll('*')];
           for (const el of nodes) {
             const tag = el.tagName;
             if (tag === 'IMG') {
-              add(el.currentSrc || el.src, 'image');
+              const src =
+                el.currentSrc ||
+                el.src ||
+                el.getAttribute('data-src') ||
+                el.getAttribute('data-original') ||
+                pickFromSrcset(el.getAttribute('srcset'));
+              if (src) {
+                try {
+                  add(new URL(src, location.href).href, 'image');
+                } catch {}
+              }
             } else if (tag === 'VIDEO') {
-              const src = el.currentSrc || el.src;
-              if (src) add(src, src.includes('.m3u8') ? 'stream' : 'video');
+              const src = el.currentSrc || el.src || el.getAttribute('data-src');
+              if (src) add(src, src.includes('.m3u8') || src.includes('.mpd') ? 'stream' : 'video');
+              if (el.poster) add(el.poster, 'image');
             } else if (tag === 'AUDIO') {
-              const src = el.currentSrc || el.src;
+              const src = el.currentSrc || el.src || el.getAttribute('data-src');
               if (src) add(src, 'audio');
             } else if (tag === 'SOURCE') {
               const parentTag = el.parentElement?.tagName;
-              const src = el.src;
-              if (src) {
-                if (parentTag === 'AUDIO') add(src, 'audio');
-                else add(src, src.includes('.m3u8') ? 'stream' : 'video');
+              if (parentTag === 'PICTURE') {
+                const best = pickFromSrcset(el.getAttribute('srcset'));
+                if (best) {
+                  try {
+                    add(new URL(best, location.href).href, 'image');
+                  } catch {}
+                }
+              } else {
+                const src = el.src;
+                if (src) {
+                  if (parentTag === 'AUDIO') add(src, 'audio');
+                  else add(src, src.includes('.m3u8') || src.includes('.mpd') ? 'stream' : 'video');
+                }
               }
+            } else if (tag === 'A' && el.href) {
+              const mediaType = inferDirectMediaType(el.href);
+              if (mediaType) add(el.href, mediaType);
             } else if (tag === 'IFRAME') {
               try {
                 if (el.contentDocument?.documentElement) {
@@ -360,6 +417,13 @@ export class BrowserManager {
       return { action: 'deny' };
     });
 
+    wc.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) {
+        this.sniffer.clearItems(tab.id);
+        this.emitPickerState(tab.id, false);
+      }
+    });
+
     wc.on('did-start-loading', () => {
       tab.isLoading = true;
       this.emitTabsUpdated();
@@ -421,6 +485,23 @@ export class BrowserManager {
           }
 
           if (payload.length > 0) {
+            for (const item of payload) {
+              this.sniffer.recordItem({
+                tabId: tab.id,
+                url: item.url,
+                type: item.type,
+                mimeType:
+                  item.type === 'video'
+                    ? 'video/mp4'
+                    : item.type === 'audio'
+                      ? 'audio/mpeg'
+                      : item.type === 'stream'
+                        ? 'application/x-mpegurl'
+                        : 'image/unknown',
+                size: null,
+                source: 'dom'
+              });
+            }
             this.onPickedMedia?.(payload);
           }
           this.emitPickerState(tab.id, false, payload.length);

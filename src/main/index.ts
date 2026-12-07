@@ -1,20 +1,38 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
-import { renameSync } from 'fs';
-import { dirname, join } from 'path';
+import { existsSync, renameSync } from 'fs';
+import { basename, dirname, extname, join } from 'path';
 import { getNativeInfo, listDirectory, sanitizeFilename } from 'snagmedia-native';
 import type { BrowserBounds, DownloadRequest } from '../shared/types';
 import { BrowserManager } from './browser-manager';
 import { addBookmark, listBookmarks, removeBookmark } from './bookmarks';
 import { DownloadManager } from './download-manager';
 import { registerMediaProtocolHandler, registerMediaProtocolScheme } from './media-protocol';
-import { extractAudioWithFfmpeg } from './ytdlp-runner';
+import {
+  convertRecordedBufferToMp3,
+  decodeMediaFileToWav,
+  exportEditedVideoMp4,
+  exportWavBufferToMp3,
+  extractAudioWithFfmpeg,
+  pitchShiftWavBuffer,
+  type VideoKeepSegment
+} from './ytdlp-runner';
 
 registerMediaProtocolScheme();
 
 let browserManager: BrowserManager | null = null;
 let downloadManager: DownloadManager | null = null;
 
+function resolveAppIconPath(): string | undefined {
+  const candidates = [
+    join(app.getAppPath(), 'resources/icon.png'),
+    join(process.cwd(), 'resources/icon.png'),
+    join(process.resourcesPath, 'icon.png')
+  ];
+  return candidates.find((p) => existsSync(p));
+}
+
 function createWindow(): void {
+  const iconPath = resolveAppIconPath();
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -22,6 +40,7 @@ function createWindow(): void {
     minHeight: 640,
     show: false,
     title: 'SnagMedia',
+    icon: iconPath,
     backgroundColor: '#0f1117',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
@@ -57,6 +76,19 @@ function createWindow(): void {
     return { action: 'deny' };
   });
 
+  mainWindow.webContents.session.setDisplayMediaRequestHandler((_request, callback) => {
+    const frame = browserManager?.getCaptureFrame();
+    if (!frame) {
+      callback({});
+      return;
+    }
+    callback({
+      video: frame,
+      audio: frame,
+      enableLocalEcho: true
+    });
+  });
+
   if (!app.isPackaged && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
   } else {
@@ -76,6 +108,19 @@ function registerIpcHandlers(): void {
   ipcMain.handle('fs:select-directory', async () => {
     const res = await dialog.showOpenDialog({
       properties: ['openDirectory']
+    });
+    return res.canceled || res.filePaths.length === 0 ? null : res.filePaths[0];
+  });
+  ipcMain.handle('fs:select-media-file', async () => {
+    const res = await dialog.showOpenDialog({
+      defaultPath: app.getPath('downloads'),
+      properties: ['openFile'],
+      filters: [
+        {
+          name: 'Audio & Video',
+          extensions: ['mp3', 'm4a', 'wav', 'aac', 'ogg', 'flac', 'opus', 'mp4', 'webm', 'mov', 'mkv']
+        }
+      ]
     });
     return res.canceled || res.filePaths.length === 0 ? null : res.filePaths[0];
   });
@@ -124,6 +169,58 @@ function registerIpcHandlers(): void {
   ipcMain.handle('browser:clear-media', (_e, tabId: string) =>
     browserManager?.clearDetectedMedia(tabId)
   );
+  ipcMain.handle('browser:prepare-audio-capture', (_e, tabId: string) =>
+    browserManager?.prepareAudioCapture(tabId) ?? false
+  );
+  ipcMain.handle('media:save-recorded-audio', async (_e, bytes: Uint8Array, title?: string) => {
+    const destDir = app.getPath('downloads');
+    return convertRecordedBufferToMp3(bytes, destDir, title);
+  });
+  ipcMain.handle(
+    'media:pitch-shift-wav',
+    async (_e, wavBytes: Uint8Array, sampleRate: number, semitones: number) =>
+      pitchShiftWavBuffer(wavBytes, sampleRate, semitones)
+  );
+  ipcMain.handle('media:decode-to-wav', async (_e, filePath: string) =>
+    decodeMediaFileToWav(filePath)
+  );
+  ipcMain.handle(
+    'media:export-edited-mp3',
+    async (_e, wavBytes: Uint8Array, sourcePath?: string) => {
+      const baseStem = sourcePath
+        ? basename(sourcePath, extname(sourcePath))
+        : `edited-${Date.now()}`;
+      const defaultPath = join(app.getPath('downloads'), `${sanitizeFilename(baseStem)}-edited.mp3`);
+      const res = await dialog.showSaveDialog({
+        defaultPath,
+        filters: [{ name: 'MP3 Audio', extensions: ['mp3'] }]
+      });
+      if (res.canceled || !res.filePath) {
+        return null;
+      }
+      return exportWavBufferToMp3(wavBytes, res.filePath);
+    }
+  );
+  ipcMain.handle(
+    'media:export-edited-mp4',
+    async (
+      _e,
+      sourceVideoPath: string,
+      wavBytes: Uint8Array,
+      segments: VideoKeepSegment[]
+    ) => {
+      const baseStem = basename(sourceVideoPath, extname(sourceVideoPath));
+      const defaultPath = join(app.getPath('downloads'), `${sanitizeFilename(baseStem)}-edited.mp4`);
+      const res = await dialog.showSaveDialog({
+        defaultPath,
+        filters: [{ name: 'MP4 Video', extensions: ['mp4'] }]
+      });
+      if (res.canceled || !res.filePath) {
+        return null;
+      }
+      return exportEditedVideoMp4(sourceVideoPath, wavBytes, segments, res.filePath);
+    }
+  );
 
   ipcMain.handle('download:start', (_e, request: DownloadRequest) => {
     if (!downloadManager) throw new Error('DownloadManager not initialized');
@@ -140,6 +237,10 @@ function registerIpcHandlers(): void {
 }
 
 app.whenReady().then(() => {
+  const iconPath = resolveAppIconPath();
+  if (process.platform === 'darwin' && app.dock && iconPath) {
+    app.dock.setIcon(iconPath);
+  }
   registerMediaProtocolHandler();
   registerIpcHandlers();
   createWindow();

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Globe, FolderOpen, PlaySquare, Download, Cpu } from 'lucide-react';
+import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal } from 'lucide-react';
 import type { DownloadTask, ExplorerFileEntry, NativeRuntimeInfo } from '@shared/types';
+import AudioEditorPane from './components/AudioEditorPane';
 import BrowserPane from './components/BrowserPane';
 import DownloadsPane from './components/DownloadsPane';
 import ExplorerPane from './components/ExplorerPane';
-import MediaViewerPane from './components/MediaViewerPane';
+import QuickMediaDialog from './components/QuickMediaDialog';
 
-type ActiveTab = 'browser' | 'downloads' | 'explorer' | 'viewer';
+type ActiveTab = 'browser' | 'downloads' | 'explorer' | 'editor';
 
 function inferMediaType(filename: string, fallback: string): 'video' | 'audio' | 'image' | 'other' {
   const ext = filename.split('.').pop()?.toLowerCase() ?? '';
@@ -25,8 +26,8 @@ export default function App() {
   const [currentDir, setCurrentDir] = useState<string>('');
   const [entries, setEntries] = useState<ExplorerFileEntry[]>([]);
   const [downloads, setDownloads] = useState<DownloadTask[]>([]);
-  const [viewerItem, setViewerItem] = useState<ExplorerFileEntry | null>(null);
-  const [viewerPlaylist, setViewerPlaylist] = useState<ExplorerFileEntry[]>([]);
+  const [previewItem, setPreviewItem] = useState<ExplorerFileEntry | null>(null);
+  const [editorFilePath, setEditorFilePath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const isMac = window.snagmedia.getPlatform() === 'darwin';
@@ -60,43 +61,13 @@ export default function App() {
       });
     });
 
-    const handleRemoveFromPlaylist = (path: string) => {
-    setViewerPlaylist((prev) => {
-      const idx = prev.findIndex((item) => item.path === path);
-      const next = prev.filter((item) => item.path !== path);
-      if (viewerItem?.path === path) {
-        const replacement = next[idx] ?? next[idx - 1] ?? null;
-        setViewerItem(replacement);
-      }
-      return next;
-    });
-  };
-
-  const handleAudioExtracted = (mp3Path: string) => {
-    const name = mp3Path.split(/[\\/]/).pop() || 'extracted.mp3';
-    const mp3Entry: ExplorerFileEntry = {
-      name,
-      path: mp3Path,
-      isDir: false,
-      size: 0,
-      modifiedMs: Date.now(),
-      mediaType: 'audio'
-    };
-    setViewerPlaylist((prev) =>
-      prev.some((p) => p.path === mp3Path) ? prev : [...prev, mp3Entry]
-    );
-    setViewerItem(mp3Entry);
-  };
-
-  return () => unsubDownload();
+    return () => unsubDownload();
   }, []);
 
   const activeDownloadCount = downloads.filter((d) => d.status === 'downloading').length;
 
-  const handleOpenMedia = (entry: ExplorerFileEntry, siblings: ExplorerFileEntry[]) => {
-    setViewerItem(entry);
-    setViewerPlaylist(siblings);
-    setActiveTab('viewer');
+  const handleOpenMedia = (entry: ExplorerFileEntry, _siblings: ExplorerFileEntry[]) => {
+    setPreviewItem(entry);
   };
 
   const handlePlayDownloaded = (task: DownloadTask) => {
@@ -114,49 +85,7 @@ export default function App() {
       modifiedMs: task.createdAt,
       mediaType
     };
-    const completedMediaPlaylist: ExplorerFileEntry[] = downloads
-      .filter((d) => d.status === 'completed' && d.filePath)
-      .map((d) => ({
-        name: d.filename,
-        path: d.filePath,
-        isDir: false,
-        size: d.totalBytes || d.downloadedBytes,
-        modifiedMs: d.createdAt,
-        mediaType: inferMediaType(d.filename, d.mediaType)
-      }))
-      .filter((item) => item.mediaType !== 'other');
-
-    setViewerItem(entry);
-    setViewerPlaylist(completedMediaPlaylist.length > 0 ? completedMediaPlaylist : [entry]);
-    setActiveTab('viewer');
-  };
-
-  const handleRemoveFromPlaylist = (path: string) => {
-    setViewerPlaylist((prev) => {
-      const idx = prev.findIndex((item) => item.path === path);
-      const next = prev.filter((item) => item.path !== path);
-      if (viewerItem?.path === path) {
-        const replacement = next[idx] ?? next[idx - 1] ?? null;
-        setViewerItem(replacement);
-      }
-      return next;
-    });
-  };
-
-  const handleAudioExtracted = (mp3Path: string) => {
-    const name = mp3Path.split(/[\\/]/).pop() || 'extracted.mp3';
-    const mp3Entry: ExplorerFileEntry = {
-      name,
-      path: mp3Path,
-      isDir: false,
-      size: 0,
-      modifiedMs: Date.now(),
-      mediaType: 'audio'
-    };
-    setViewerPlaylist((prev) =>
-      prev.some((p) => p.path === mp3Path) ? prev : [...prev, mp3Entry]
-    );
-    setViewerItem(mp3Entry);
+    setPreviewItem(entry);
   };
 
   return (
@@ -193,11 +122,11 @@ export default function App() {
             <span>파일 탐색기</span>
           </button>
           <button
-            className={activeTab === 'viewer' ? 'active' : ''}
-            onClick={() => setActiveTab('viewer')}
+            className={activeTab === 'editor' ? 'active' : ''}
+            onClick={() => setActiveTab('editor')}
           >
-            <PlaySquare size={15} />
-            <span>플레이어 · 뷰어</span>
+            <SlidersHorizontal size={15} />
+            <span>편집기</span>
           </button>
         </nav>
 
@@ -207,9 +136,13 @@ export default function App() {
       <main className="workspace">
         <div className={activeTab === 'browser' ? 'pane-visible' : 'pane-hidden'}>
           <BrowserPane
-            isActive={activeTab === 'browser'}
+            isActive={activeTab === 'browser' && previewItem === null}
             downloads={downloads}
             onPlayDownloaded={handlePlayDownloaded}
+            onRecordingSaved={(savedPath) => {
+              setEditorFilePath(savedPath);
+              setActiveTab('editor');
+            }}
           />
         </div>
 
@@ -224,25 +157,35 @@ export default function App() {
             error={error}
             onNavigateDir={loadDirectory}
             onOpenMedia={handleOpenMedia}
+            onEditMedia={(entry) => {
+              setEditorFilePath(entry.path);
+              setActiveTab('editor');
+            }}
           />
         )}
 
-        {activeTab === 'viewer' && (
-          <MediaViewerPane
-            currentItem={viewerItem}
-            playlist={viewerPlaylist}
-            onSelectItem={setViewerItem}
-            onRemoveFromPlaylist={handleRemoveFromPlaylist}
-            onAudioExtracted={handleAudioExtracted}
+        {activeTab === 'editor' && (
+          <AudioEditorPane
+            filePath={editorFilePath}
+            onSelectFilePath={setEditorFilePath}
           />
         )}
       </main>
+
+      <QuickMediaDialog
+        item={previewItem}
+        onClose={() => setPreviewItem(null)}
+        onOpenInEditor={(item) => {
+          setEditorFilePath(item.path);
+          setActiveTab('editor');
+        }}
+      />
 
       <footer className="statusbar">
         <div className="status-item">
           <Cpu size={13} />
           <span>
-            Rust Core:{' '}
+            미디어 엔진:{' '}
             {nativeInfo ? `v${nativeInfo.version} (${nativeInfo.os}/${nativeInfo.arch})` : '연결 중...'}
           </span>
         </div>

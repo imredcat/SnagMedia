@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, FolderOpen, Music, Play, Trash2, XCircle } from 'lucide-react';
+import { Download, Film, FolderOpen, Music, Play, Trash2, XCircle } from 'lucide-react';
 import type { DownloadTask } from '@shared/types';
 
 function formatBytes(bytes: number): string {
@@ -44,14 +44,28 @@ export default function DownloadsPane({
             placeholder="YouTube, SNS 또는 미디어 URL을 붙여넣어 바로 다운로드..."
           />
         </form>
-        <button
-          className={`text-btn ${audioOnly ? 'text-btn-active' : ''}`}
-          onClick={() => setAudioOnly((v) => !v)}
-          title="영상에서 MP3 음원만 추출하여 다운로드"
-        >
-          <Music size={14} />
-          <span>음원만 (MP3)</span>
-        </button>
+        <div className="download-format-toggle" role="group" aria-label="다운로드 형식 선택">
+          <button
+            type="button"
+            className={`text-btn ${!audioOnly ? 'text-btn-active' : ''}`}
+            onClick={() => setAudioOnly(false)}
+            aria-pressed={!audioOnly}
+            title="비디오(MP4)로 다운로드"
+          >
+            <Film size={14} aria-hidden="true" />
+            <span>비디오 (MP4)</span>
+          </button>
+          <button
+            type="button"
+            className={`text-btn ${audioOnly ? 'text-btn-active' : ''}`}
+            onClick={() => setAudioOnly(true)}
+            aria-pressed={audioOnly}
+            title="영상에서 MP3 음원만 추출하여 다운로드"
+          >
+            <Music size={14} aria-hidden="true" />
+            <span>음원만 (MP3)</span>
+          </button>
+        </div>
         <button
           className="text-btn"
           disabled={!directUrl.trim()}
@@ -73,8 +87,15 @@ export default function DownloadsPane({
         {tasks.map((task) => (
           <div key={task.id} className="download-card">
             <div className="download-card-top">
-              <span className={`badge badge-engine-${task.engine}`}>
-                {task.engine === 'rust' ? 'RUST' : 'YT-DLP'}
+              <span
+                className={`badge badge-engine-${task.engine}`}
+                title={
+                  task.engine === 'rust'
+                    ? '일반 파일 직접 다운로드'
+                    : '영상·음원 스트림 추출 다운로드'
+                }
+              >
+                {task.engine === 'rust' ? '직접 받기' : '스트림 추출'}
               </span>
               <span className="download-filename" title={task.filePath || task.url}>
                 {task.filename}
@@ -121,19 +142,21 @@ export default function DownloadsPane({
                 {task.status === 'completed' && task.filePath && (
                   <>
                     <button
-                      className="mini-btn mini-btn-play"
+                      type="button"
+                      className="download-action-btn download-action-play"
                       onClick={() => onPlayDownloaded(task)}
-                      title="플레이어/뷰어에서 열기"
+                      title="현재 화면에서 바로 재생 / 보기"
                     >
-                      <Play size={12} />
+                      <Play size={13} aria-hidden="true" />
                       <span>재생 / 보기</span>
                     </button>
                     <button
-                      className="mini-btn"
+                      type="button"
+                      className="download-action-btn"
                       onClick={() => window.snagmedia.showItemInFolder(task.filePath)}
                       title="폴더에서 보기"
                     >
-                      <FolderOpen size={12} />
+                      <FolderOpen size={13} aria-hidden="true" />
                       <span>폴더 열기</span>
                     </button>
                   </>

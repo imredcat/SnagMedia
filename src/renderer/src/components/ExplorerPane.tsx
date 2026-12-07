@@ -16,7 +16,8 @@ import {
   Film,
   Music,
   Image as ImageIcon,
-  File as FileIcon
+  File as FileIcon,
+  SlidersHorizontal
 } from 'lucide-react';
 import type { ExplorerFileEntry, QuickDirectory } from '@shared/types';
 
@@ -48,8 +49,9 @@ export default function ExplorerPane(props: {
   error: string | null;
   onNavigateDir: (dir: string) => Promise<void>;
   onOpenMedia: (entry: ExplorerFileEntry, siblings: ExplorerFileEntry[]) => void;
+  onEditMedia?: (entry: ExplorerFileEntry) => void;
 }) {
-  const { currentDir, entries, error, onNavigateDir, onOpenMedia } = props;
+  const { currentDir, entries, error, onNavigateDir, onOpenMedia, onEditMedia } = props;
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ExplorerFilter>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
@@ -350,6 +352,17 @@ export default function ExplorerPane(props: {
                     title="열기 / 재생"
                   >
                     <Play size={12} />
+                  </button>
+                )}
+                {(entry.mediaType === 'audio' || entry.mediaType === 'video') && onEditMedia && (
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => onEditMedia(entry)}
+                    title="오디오 편집기에서 편집하기"
+                  >
+                    <SlidersHorizontal size={12} aria-hidden="true" />
+                    <span>편집하기</span>
                   </button>
                 )}
                 {entry.mediaType === 'video' && (
