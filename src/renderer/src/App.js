@@ -1,10 +1,11 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { useEffect, useState } from 'react';
-import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal, RefreshCw, ArrowDownToLine, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal, RefreshCw, ArrowDownToLine, X, HelpCircle } from 'lucide-react';
 import AudioEditorPane from './components/AudioEditorPane';
 import BrowserPane from './components/BrowserPane';
 import DownloadsPane from './components/DownloadsPane';
 import ExplorerPane from './components/ExplorerPane';
+import HelpDialog from './components/HelpDialog';
 import QuickMediaDialog from './components/QuickMediaDialog';
 function inferMediaType(filename, fallback) {
     const ext = filename.split('.').pop()?.toLowerCase() ?? '';
@@ -32,7 +33,27 @@ export default function App() {
     const [editorFilePath, setEditorFilePath] = useState(null);
     const [updateState, setUpdateState] = useState(null);
     const [updateDismissed, setUpdateDismissed] = useState(false);
+    const [helpOpen, setHelpOpen] = useState(false);
     const [error, setError] = useState(null);
+    const updateDialogRef = useRef(null);
+    const updateModalOpen = Boolean(updateState &&
+        !updateDismissed &&
+        (updateState.status === 'available' ||
+            updateState.status === 'downloading' ||
+            updateState.status === 'installing' ||
+            (updateState.status === 'error' && updateState.latestVersion)));
+    useEffect(() => {
+        const dialog = updateDialogRef.current;
+        if (!dialog)
+            return;
+        if (updateModalOpen) {
+            if (!dialog.open)
+                dialog.showModal();
+        }
+        else if (dialog.open) {
+            dialog.close();
+        }
+    }, [updateModalOpen]);
     const isMac = window.snagmedia.getPlatform() === 'darwin';
     const loadDirectory = async (dir) => {
         try {
@@ -100,15 +121,7 @@ export default function App() {
                                     setActiveTab('explorer');
                                     if (currentDir)
                                         loadDirectory(currentDir);
-                                }, children: [_jsx(FolderOpen, { size: 15 }), _jsx("span", { children: "\uD30C\uC77C \uD0D0\uC0C9\uAE30" })] }), _jsxs("button", { className: activeTab === 'editor' ? 'active' : '', onClick: () => setActiveTab('editor'), children: [_jsx(SlidersHorizontal, { size: 15 }), _jsx("span", { children: "\uD3B8\uC9D1\uAE30" })] })] }), _jsx("div", { className: "titlebar-right" })] }), updateState &&
-                !updateDismissed &&
-                (updateState.status === 'available' ||
-                    updateState.status === 'downloading' ||
-                    updateState.status === 'installing') && (_jsxs("div", { className: "update-banner", role: "status", "aria-live": "polite", children: [_jsxs("div", { className: "update-banner-info", children: [_jsx(ArrowDownToLine, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: updateState.status === 'downloading'
-                                    ? `새 버전 v${updateState.latestVersion} 다운로드 중... (${updateState.progress ?? 0}%)`
-                                    : updateState.status === 'installing'
-                                        ? `새 버전 v${updateState.latestVersion} 설치 및 재시작 중...`
-                                        : `새 버전 v${updateState.latestVersion}이 출시되었습니다. (현재 v${updateState.currentVersion})` })] }), _jsxs("div", { className: "update-banner-actions", children: [_jsx("button", { type: "button", className: "mini-btn mini-btn-primary", disabled: updateState.status !== 'available', onClick: () => window.snagmedia.installUpdate(), children: updateState.status === 'available' ? '다운로드 및 설치' : '진행 중...' }), updateState.status === 'available' && (_jsx("button", { type: "button", className: "icon-btn-sm", "aria-label": "\uC5C5\uB370\uC774\uD2B8 \uC54C\uB9BC \uB2EB\uAE30", onClick: () => setUpdateDismissed(true), children: _jsx(X, { size: 13, "aria-hidden": "true" }) }))] })] })), _jsxs("main", { className: "workspace", children: [_jsx("div", { className: activeTab === 'browser' ? 'pane-visible' : 'pane-hidden', children: _jsx(BrowserPane, { isActive: activeTab === 'browser' && previewItem === null, downloads: downloads, onPlayDownloaded: handlePlayDownloaded, onRecordingSaved: (savedPath) => {
+                                }, children: [_jsx(FolderOpen, { size: 15 }), _jsx("span", { children: "\uD30C\uC77C \uD0D0\uC0C9\uAE30" })] }), _jsxs("button", { className: activeTab === 'editor' ? 'active' : '', onClick: () => setActiveTab('editor'), children: [_jsx(SlidersHorizontal, { size: 15 }), _jsx("span", { children: "\uD3B8\uC9D1\uAE30" })] })] }), _jsx("div", { className: "titlebar-right", children: _jsxs("button", { type: "button", className: "help-trigger-btn", onClick: () => setHelpOpen(true), title: "SnagMedia \uC0AC\uC6A9 \uB3C4\uC6C0\uB9D0", "aria-label": "\uB3C4\uC6C0\uB9D0 \uC5F4\uAE30", children: [_jsx(HelpCircle, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uB3C4\uC6C0\uB9D0" })] }) })] }), _jsxs("main", { className: "workspace", children: [_jsx("div", { className: activeTab === 'browser' ? 'pane-visible' : 'pane-hidden', children: _jsx(BrowserPane, { isActive: activeTab === 'browser' && previewItem === null && !updateModalOpen && !helpOpen, downloads: downloads, onPlayDownloaded: handlePlayDownloaded, onRecordingSaved: (savedPath) => {
                                 setEditorFilePath(savedPath);
                                 setActiveTab('editor');
                             } }) }), activeTab === 'downloads' && (_jsx(DownloadsPane, { tasks: downloads, onPlayDownloaded: handlePlayDownloaded })), activeTab === 'explorer' && (_jsx(ExplorerPane, { currentDir: currentDir, entries: entries, error: error, onNavigateDir: loadDirectory, onOpenMedia: handleOpenMedia, onEditMedia: (entry) => {
@@ -117,7 +130,20 @@ export default function App() {
                         } })), activeTab === 'editor' && (_jsx(AudioEditorPane, { filePath: editorFilePath, onSelectFilePath: setEditorFilePath }))] }), _jsx(QuickMediaDialog, { item: previewItem, onClose: () => setPreviewItem(null), onOpenInEditor: (item) => {
                     setEditorFilePath(item.path);
                     setActiveTab('editor');
-                } }), _jsxs("footer", { className: "statusbar", children: [_jsxs("div", { className: "status-item", children: [_jsx(Cpu, { size: 13 }), _jsxs("span", { children: ["\uBBF8\uB514\uC5B4 \uC5D4\uC9C4:", ' ', nativeInfo ? `v${nativeInfo.version} (${nativeInfo.os}/${nativeInfo.arch})` : '연결 중...'] })] }), _jsxs("div", { className: "status-item", children: [_jsxs("span", { children: ["\uD56D\uBAA9 ", entries.length, "\uAC1C"] }), _jsxs("button", { type: "button", className: "status-update-btn", disabled: updateState?.status === 'checking' ||
+                } }), _jsx(HelpDialog, { open: helpOpen, version: updateState?.currentVersion, onClose: () => setHelpOpen(false) }), _jsx("dialog", { ref: updateDialogRef, className: "update-dialog", "aria-labelledby": "update-dialog-title", onCancel: (e) => {
+                    if (updateState?.status === 'downloading' || updateState?.status === 'installing') {
+                        e.preventDefault();
+                        return;
+                    }
+                    setUpdateDismissed(true);
+                }, children: updateState && (_jsxs("div", { className: "update-dialog-box", children: [_jsxs("header", { className: "update-dialog-header", children: [_jsxs("h1", { id: "update-dialog-title", className: "update-dialog-title", children: [_jsx(ArrowDownToLine, { size: 16, "aria-hidden": "true" }), _jsxs("span", { children: ["\uC0C8 \uC5C5\uB370\uC774\uD2B8 v", updateState.latestVersion] })] }), updateState.status !== 'downloading' && updateState.status !== 'installing' && (_jsx("button", { type: "button", className: "icon-btn", onClick: () => setUpdateDismissed(true), "aria-label": "\uC5C5\uB370\uC774\uD2B8 \uCC3D \uB2EB\uAE30", children: _jsx(X, { size: 14, "aria-hidden": "true" }) }))] }), _jsxs("div", { className: "update-dialog-body", children: [_jsxs("p", { className: "update-version-meta", children: ["\uD604\uC7AC \uBC84\uC804 v", updateState.currentVersion, " \u2192 \uCD5C\uC2E0 \uBC84\uC804 v", updateState.latestVersion] }), _jsxs("div", { className: "update-notes-box", children: [_jsx("h2", { children: "\uC5C5\uB370\uC774\uD2B8 \uB0B4\uC5ED" }), _jsx("pre", { className: "update-notes-text", children: updateState.releaseNotes?.trim() ||
+                                                '최신 기능 개선 및 안정성 업데이트가 포함되어 있습니다.' })] }), (updateState.status === 'downloading' || updateState.status === 'installing') && (_jsxs("div", { className: "update-progress-wrap", children: [_jsx("div", { className: "progress-track", children: _jsx("div", { className: "progress-fill status-downloading", style: { width: `${updateState.progress ?? 0}%` } }) }), _jsx("p", { className: "update-progress-label", children: updateState.status === 'installing'
+                                                ? '설치 및 앱 재시작 중...'
+                                                : `다운로드 중... ${updateState.progress ?? 0}%` })] })), updateState.status === 'error' && updateState.error && (_jsx("div", { className: "error-banner", children: updateState.error }))] }), _jsxs("footer", { className: "update-dialog-footer", children: [updateState.status !== 'downloading' && updateState.status !== 'installing' && (_jsx("button", { type: "button", className: "text-btn", onClick: () => setUpdateDismissed(true), children: "\uB098\uC911\uC5D0" })), _jsxs("button", { type: "button", className: "text-btn editor-save-btn", disabled: updateState.status === 'downloading' || updateState.status === 'installing', onClick: () => window.snagmedia.installUpdate(), autoFocus: true, children: [_jsx(ArrowDownToLine, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: updateState.status === 'downloading'
+                                                ? `다운로드 중 (${updateState.progress ?? 0}%)`
+                                                : updateState.status === 'installing'
+                                                    ? '설치 중...'
+                                                    : '지금 다운로드 및 설치' })] })] })] })) }), _jsxs("footer", { className: "statusbar", children: [_jsxs("div", { className: "status-item", children: [_jsx(Cpu, { size: 13 }), _jsxs("span", { children: ["\uBBF8\uB514\uC5B4 \uC5D4\uC9C4:", ' ', nativeInfo ? `v${nativeInfo.version} (${nativeInfo.os}/${nativeInfo.arch})` : '연결 중...'] })] }), _jsxs("div", { className: "status-item", children: [_jsxs("span", { children: ["\uD56D\uBAA9 ", entries.length, "\uAC1C"] }), _jsxs("button", { type: "button", className: "status-update-btn", disabled: updateState?.status === 'checking' ||
                                     updateState?.status === 'downloading' ||
                                     updateState?.status === 'installing', onClick: () => window.snagmedia.checkForUpdates(false), title: "\uCD5C\uC2E0 \uBC84\uC804 \uC5C5\uB370\uC774\uD2B8 \uD655\uC778", children: [_jsx(RefreshCw, { size: 11, className: updateState?.status === 'checking' ? 'spin' : '', "aria-hidden": "true" }), _jsx("span", { children: updateState?.status === 'checking'
                                             ? '확인 중...'

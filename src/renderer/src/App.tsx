@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal, RefreshCw, ArrowDownToLine, X } from 'lucide-react';
+import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal, RefreshCw, ArrowDownToLine, X, HelpCircle } from 'lucide-react';
 import type { DownloadTask, ExplorerFileEntry, NativeRuntimeInfo, UpdateState } from '@shared/types';
 import AudioEditorPane from './components/AudioEditorPane';
 import BrowserPane from './components/BrowserPane';
 import DownloadsPane from './components/DownloadsPane';
 import ExplorerPane from './components/ExplorerPane';
+import HelpDialog from './components/HelpDialog';
 import QuickMediaDialog from './components/QuickMediaDialog';
 
 type ActiveTab = 'browser' | 'downloads' | 'explorer' | 'editor';
@@ -30,6 +31,7 @@ export default function App() {
   const [editorFilePath, setEditorFilePath] = useState<string | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const updateDialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -163,13 +165,24 @@ export default function App() {
           </button>
         </nav>
 
-        <div className="titlebar-right" />
+        <div className="titlebar-right">
+          <button
+            type="button"
+            className="help-trigger-btn"
+            onClick={() => setHelpOpen(true)}
+            title="SnagMedia 사용 도움말"
+            aria-label="도움말 열기"
+          >
+            <HelpCircle size={14} aria-hidden="true" />
+            <span>도움말</span>
+          </button>
+        </div>
       </header>
 
       <main className="workspace">
         <div className={activeTab === 'browser' ? 'pane-visible' : 'pane-hidden'}>
           <BrowserPane
-            isActive={activeTab === 'browser' && previewItem === null && !updateModalOpen}
+            isActive={activeTab === 'browser' && previewItem === null && !updateModalOpen && !helpOpen}
             downloads={downloads}
             onPlayDownloaded={handlePlayDownloaded}
             onRecordingSaved={(savedPath) => {
@@ -212,6 +225,12 @@ export default function App() {
           setEditorFilePath(item.path);
           setActiveTab('editor');
         }}
+      />
+
+      <HelpDialog
+        open={helpOpen}
+        version={updateState?.currentVersion}
+        onClose={() => setHelpOpen(false)}
       />
 
       <dialog
