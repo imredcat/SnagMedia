@@ -12,4 +12,4 @@
    - `resources/bin/win32-x64/`에 `ffmpeg.exe`와 `yt-dlp.exe`가 포함되도록 확인 (`node scripts/prepare-win-bins.mjs`)
    - GitHub Actions(`.github/workflows/release.yml`) 또는 로컬 빌드로 macOS(`.dmg`, `.zip`)와 Windows(`.exe`) 설치파일 생성 및 GitHub Release 업로드
 4. **다운로드 페이지 업데이트**
-   - `gitoftools.github.io/snagmedia` (또는 사용자가 지정한 GitHub Pages 경로)에서 최신 macOS / Windows 설치파일을 다운로드할 수 있도록 링크/페이지 반영
+   - `toolsinbox.github.io/snagmedia`에서 최신 macOS / Windows 설치파일을 다운로드할 수 있도록 링크/페이지 반영
