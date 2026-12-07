@@ -11,8 +11,8 @@
     "typecheck": "tsc -b",
     "build:native": "pnpm --filter snagmedia-native build",
     "build:native:debug": "pnpm --filter snagmedia-native build:debug",
-    "dist:mac": "pnpm build && electron-builder --mac",
-    "dist:win": "node scripts/prepare-win-bins.mjs && pnpm build && electron-builder --win"
+    "dist:mac": "pnpm build && electron-builder --mac --publish never",
+    "dist:win": "node scripts/prepare-win-bins.mjs && pnpm build && electron-builder --win --publish never"
   },
   "dependencies": {
     "lucide-react": "^0.469.0",
