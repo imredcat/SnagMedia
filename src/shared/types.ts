@@ -83,6 +83,27 @@ export interface BookmarkItem {
   createdAt: number;
 }
 
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'up-to-date'
+  | 'downloading'
+  | 'installing'
+  | 'error';
+
+export interface UpdateState {
+  status: UpdateStatus;
+  currentVersion: string;
+  latestVersion?: string;
+  releaseNotes?: string;
+  releaseUrl?: string;
+  downloadUrl?: string;
+  assetName?: string;
+  progress?: number;
+  error?: string;
+}
+
 export interface SnagMediaAPI {
   getNativeInfo: () => Promise<NativeRuntimeInfo>;
   getDefaultDownloadsDir: () => Promise<string>;
@@ -151,4 +172,10 @@ export interface SnagMediaAPI {
   onPickerStateChanged: (
     callback: (payload: { tabId: string; active: boolean; pickedCount?: number }) => void
   ) => () => void;
+
+  // Updater
+  getUpdateState: () => Promise<UpdateState>;
+  checkForUpdates: (silent?: boolean) => Promise<UpdateState>;
+  installUpdate: () => Promise<void>;
+  onUpdateStatus: (callback: (state: UpdateState) => void) => () => void;
 }

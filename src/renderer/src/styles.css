@@ -1821,3 +1821,49 @@ button {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+
+/* Auto-updater banner & status button */
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  background: rgba(79, 140, 255, 0.14);
+  border-bottom: 1px solid rgba(79, 140, 255, 0.4);
+  font-size: 12px;
+  color: var(--text);
+}
+
+.update-banner-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.status-update-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.status-update-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}

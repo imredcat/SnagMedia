@@ -6,7 +6,8 @@ import type {
   DetectedMediaItem,
   DownloadRequest,
   DownloadTask,
-  SnagMediaAPI
+  SnagMediaAPI,
+  UpdateState
 } from '../shared/types';
 
 const api: SnagMediaAPI = {
@@ -92,6 +93,15 @@ const api: SnagMediaAPI = {
     ) => callback(payload);
     ipcRenderer.on('browser:picker-state', listener);
     return () => ipcRenderer.removeListener('browser:picker-state', listener);
+  },
+
+  getUpdateState: () => ipcRenderer.invoke('updater:get-state'),
+  checkForUpdates: (silent?: boolean) => ipcRenderer.invoke('updater:check', silent),
+  installUpdate: () => ipcRenderer.invoke('updater:install'),
+  onUpdateStatus: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: UpdateState) => callback(state);
+    ipcRenderer.on('updater:status', listener);
+    return () => ipcRenderer.removeListener('updater:status', listener);
   }
 };
 

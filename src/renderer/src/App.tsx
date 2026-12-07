@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal } from 'lucide-react';
-import type { DownloadTask, ExplorerFileEntry, NativeRuntimeInfo } from '@shared/types';
+import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal, RefreshCw, ArrowDownToLine, X } from 'lucide-react';
+import type { DownloadTask, ExplorerFileEntry, NativeRuntimeInfo, UpdateState } from '@shared/types';
 import AudioEditorPane from './components/AudioEditorPane';
 import BrowserPane from './components/BrowserPane';
 import DownloadsPane from './components/DownloadsPane';
@@ -28,6 +28,8 @@ export default function App() {
   const [downloads, setDownloads] = useState<DownloadTask[]>([]);
   const [previewItem, setPreviewItem] = useState<ExplorerFileEntry | null>(null);
   const [editorFilePath, setEditorFilePath] = useState<string | null>(null);
+  const [updateState, setUpdateState] = useState<UpdateState | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isMac = window.snagmedia.getPlatform() === 'darwin';
@@ -50,6 +52,14 @@ export default function App() {
       .then((dir) => loadDirectory(dir))
       .catch((e) => setError(String(e)));
     window.snagmedia.listDownloads().then(setDownloads).catch(() => {});
+    window.snagmedia.getUpdateState().then(setUpdateState).catch(() => {});
+
+    const unsubUpdate = window.snagmedia.onUpdateStatus((nextState) => {
+      setUpdateState(nextState);
+      if (nextState.status === 'available') {
+        setUpdateDismissed(false);
+      }
+    });
 
     const unsubDownload = window.snagmedia.onDownloadUpdated((updated) => {
       setDownloads((prev) => {
@@ -61,7 +71,10 @@ export default function App() {
       });
     });
 
-    return () => unsubDownload();
+    return () => {
+      unsubDownload();
+      unsubUpdate();
+    };
   }, []);
 
   const activeDownloadCount = downloads.filter((d) => d.status === 'downloading').length;
@@ -133,6 +146,45 @@ export default function App() {
         <div className="titlebar-right" />
       </header>
 
+      {updateState &&
+        !updateDismissed &&
+        (updateState.status === 'available' ||
+          updateState.status === 'downloading' ||
+          updateState.status === 'installing') && (
+          <div className="update-banner" role="status" aria-live="polite">
+            <div className="update-banner-info">
+              <ArrowDownToLine size={14} aria-hidden="true" />
+              <span>
+                {updateState.status === 'downloading'
+                  ? `새 버전 v${updateState.latestVersion} 다운로드 중... (${updateState.progress ?? 0}%)`
+                  : updateState.status === 'installing'
+                    ? `새 버전 v${updateState.latestVersion} 설치 및 재시작 중...`
+                    : `새 버전 v${updateState.latestVersion}이 출시되었습니다. (현재 v${updateState.currentVersion})`}
+              </span>
+            </div>
+            <div className="update-banner-actions">
+              <button
+                type="button"
+                className="mini-btn mini-btn-primary"
+                disabled={updateState.status !== 'available'}
+                onClick={() => window.snagmedia.installUpdate()}
+              >
+                {updateState.status === 'available' ? '다운로드 및 설치' : '진행 중...'}
+              </button>
+              {updateState.status === 'available' && (
+                <button
+                  type="button"
+                  className="icon-btn-sm"
+                  aria-label="업데이트 알림 닫기"
+                  onClick={() => setUpdateDismissed(true)}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
       <main className="workspace">
         <div className={activeTab === 'browser' ? 'pane-visible' : 'pane-hidden'}>
           <BrowserPane
@@ -191,6 +243,32 @@ export default function App() {
         </div>
         <div className="status-item">
           <span>항목 {entries.length}개</span>
+          <button
+            type="button"
+            className="status-update-btn"
+            disabled={
+              updateState?.status === 'checking' ||
+              updateState?.status === 'downloading' ||
+              updateState?.status === 'installing'
+            }
+            onClick={() => window.snagmedia.checkForUpdates(false)}
+            title="최신 버전 업데이트 확인"
+          >
+            <RefreshCw
+              size={11}
+              className={updateState?.status === 'checking' ? 'spin' : ''}
+              aria-hidden="true"
+            />
+            <span>
+              {updateState?.status === 'checking'
+                ? '확인 중...'
+                : updateState?.status === 'up-to-date'
+                  ? `최신 버전 (v${updateState.currentVersion})`
+                  : updateState?.status === 'error'
+                    ? '업데이트 확인 실패'
+                    : `v${updateState?.currentVersion ?? '0.1.0'} · 업데이트 확인`}
+            </span>
+          </button>
         </div>
       </footer>
     </div>

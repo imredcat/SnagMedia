@@ -7,6 +7,7 @@ import { BrowserManager } from './browser-manager';
 import { addBookmark, listBookmarks, removeBookmark } from './bookmarks';
 import { DownloadManager } from './download-manager';
 import { registerMediaProtocolHandler, registerMediaProtocolScheme } from './media-protocol';
+import { AppUpdater } from './updater';
 import {
   convertRecordedBufferToMp3,
   decodeMediaFileToWav,
@@ -21,6 +22,7 @@ registerMediaProtocolScheme();
 
 let browserManager: BrowserManager | null = null;
 let downloadManager: DownloadManager | null = null;
+let appUpdater: AppUpdater | null = null;
 
 function resolveAppIconPath(): string | undefined {
   const candidates = [
@@ -52,6 +54,7 @@ function createWindow(): void {
   });
 
   downloadManager = new DownloadManager(mainWindow);
+  appUpdater = new AppUpdater(mainWindow);
   browserManager = new BrowserManager(mainWindow, (items) => {
     for (const item of items) {
       downloadManager?.startDownload({
@@ -64,11 +67,15 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show();
+    setTimeout(() => {
+      appUpdater?.checkForUpdates(true).catch(() => {});
+    }, 2500);
   });
 
   mainWindow.on('closed', () => {
     browserManager = null;
     downloadManager = null;
+    appUpdater = null;
   });
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -234,6 +241,12 @@ function registerIpcHandlers(): void {
   ipcMain.handle('fs:show-item-in-folder', (_e, filePath: string) => {
     if (filePath) shell.showItemInFolder(filePath);
   });
+
+  ipcMain.handle('updater:get-state', () => appUpdater?.getState() ?? null);
+  ipcMain.handle('updater:check', (_e, silent?: boolean) =>
+    appUpdater ? appUpdater.checkForUpdates(Boolean(silent)) : null
+  );
+  ipcMain.handle('updater:install', () => appUpdater?.downloadAndInstall());
 }
 
 app.whenReady().then(() => {
