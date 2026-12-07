@@ -1,6 +1,6 @@
 import { app, BrowserWindow, shell } from 'electron';
 import { execFile } from 'child_process';
-import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync } from 'fs';
 import { get as httpsGet } from 'https';
 import { join } from 'path';
 import { promisify } from 'util';
@@ -240,7 +240,7 @@ export class AppUpdater {
           }
 
           const targetApp = '/Applications/SnagMedia.app';
-          rmSync(targetApp, { recursive: true, force: true });
+          await execFileAsync('rm', ['-rf', targetApp]);
           await execFileAsync('cp', ['-R', srcApp, targetApp]);
           await execFileAsync('xattr', ['-cr', targetApp]).catch(() => {});
 
