@@ -1,5 +1,6 @@
 appId: com.snagmedia.app
 productName: SnagMedia
+npmRebuild: false
 directories:
   buildResources: resources
   output: dist
