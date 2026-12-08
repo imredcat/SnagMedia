@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Globe, FolderOpen, Download, SlidersHorizontal, RefreshCw, ArrowDownToLine, X, HelpCircle, Settings } from 'lucide-react';
 import type { AppSettings, DownloadTask, ExplorerFileEntry, ThemeMode, UpdateState } from '@shared/types';
-import EditorPane, { type EditorSubTab } from './components/EditorPane';
+import EditorPane, { type EditorTabItem, type EditorTabKind } from './components/EditorPane';
 import BrowserPane from './components/BrowserPane';
 import DownloadsPane from './components/DownloadsPane';
 import ExplorerPane from './components/ExplorerPane';
@@ -28,9 +28,8 @@ export default function App() {
   const [entries, setEntries] = useState<ExplorerFileEntry[]>([]);
   const [downloads, setDownloads] = useState<DownloadTask[]>([]);
   const [previewItem, setPreviewItem] = useState<ExplorerFileEntry | null>(null);
-  const [editorSubTab, setEditorSubTab] = useState<EditorSubTab>('audio');
-  const [editorFilePath, setEditorFilePath] = useState<string | null>(null);
-  const [imageEditorFilePath, setImageEditorFilePath] = useState<string | null>(null);
+  const [editorTabs, setEditorTabs] = useState<EditorTabItem[]>([]);
+  const [activeEditorTabId, setActiveEditorTabId] = useState<string | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -133,16 +132,54 @@ export default function App() {
     setPreviewItem(entry);
   };
 
+  const openEditorTab = (kind: EditorTabKind, filePath: string | null, titleOverride?: string) => {
+    if (filePath) {
+      const existing = editorTabs.find((t) => t.filePath === filePath && t.kind === kind);
+      if (existing) {
+        setActiveEditorTabId(existing.id);
+        setActiveTab('editor');
+        return;
+      }
+    }
+    const id = `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const title =
+      titleOverride ||
+      (filePath ? filePath.split(/[/\\]/).pop() || filePath : null) ||
+      (kind === 'image' ? '새 이미지' : '새 오디오/비디오');
+    setEditorTabs((prev) => [...prev, { id, kind, filePath, title }]);
+    setActiveEditorTabId(id);
+    setActiveTab('editor');
+  };
+
+  const handleCloseEditorTab = (tabId: string) => {
+    setEditorTabs((prev) => {
+      const idx = prev.findIndex((t) => t.id === tabId);
+      const next = prev.filter((t) => t.id !== tabId);
+      if (activeEditorTabId === tabId) {
+        const fallback = next[Math.min(idx, next.length - 1)] ?? null;
+        setActiveEditorTabId(fallback ? fallback.id : null);
+      }
+      return next;
+    });
+  };
+
+  const handleUpdateEditorTabFile = (tabId: string, nextPath: string | null) => {
+    setEditorTabs((prev) =>
+      prev.map((tab) => {
+        if (tab.id !== tabId) return tab;
+        const title = nextPath
+          ? nextPath.split(/[/\\]/).pop() || nextPath
+          : tab.kind === 'image'
+            ? '새 이미지'
+            : '새 오디오/비디오';
+        return { ...tab, filePath: nextPath, title };
+      })
+    );
+  };
+
   const handleEditFile = (filePath: string, filenameOrFallback: string, mediaTypeFallback = '') => {
     const type = inferMediaType(filenameOrFallback, mediaTypeFallback);
-    if (type === 'image') {
-      setImageEditorFilePath(filePath);
-      setEditorSubTab('image');
-    } else {
-      setEditorFilePath(filePath);
-      setEditorSubTab('audio');
-    }
-    setActiveTab('editor');
+    openEditorTab(type === 'image' ? 'image' : 'audio', filePath);
   };
 
   const handleEditDownloaded = (task: DownloadTask) => {
@@ -245,16 +282,8 @@ export default function App() {
             }
             downloads={downloads}
             onPlayDownloaded={handlePlayDownloaded}
-            onRecordingSaved={(savedPath) => {
-              setEditorFilePath(savedPath);
-              setEditorSubTab('audio');
-              setActiveTab('editor');
-            }}
-            onCaptureSaved={(savedPath) => {
-              setImageEditorFilePath(savedPath);
-              setEditorSubTab('image');
-              setActiveTab('editor');
-            }}
+            onRecordingSaved={(savedPath) => openEditorTab('audio', savedPath)}
+            onCaptureSaved={(savedPath) => openEditorTab('image', savedPath)}
           />
         </div>
 
@@ -278,16 +307,16 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'editor' && (
+        <div className={activeTab === 'editor' ? 'pane-visible' : 'pane-hidden'}>
           <EditorPane
-            subTab={editorSubTab}
-            onChangeSubTab={setEditorSubTab}
-            audioFilePath={editorFilePath}
-            onSelectAudioFilePath={setEditorFilePath}
-            imageFilePath={imageEditorFilePath}
-            onSelectImageFilePath={setImageEditorFilePath}
+            tabs={editorTabs}
+            activeTabId={activeEditorTabId}
+            onSelectTab={setActiveEditorTabId}
+            onCloseTab={handleCloseEditorTab}
+            onAddTab={(kind) => openEditorTab(kind, null)}
+            onUpdateTabFile={handleUpdateEditorTabFile}
           />
-        )}
+        </div>
       </main>
 
       <QuickMediaDialog

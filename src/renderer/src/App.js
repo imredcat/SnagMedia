@@ -30,9 +30,8 @@ export default function App() {
     const [entries, setEntries] = useState([]);
     const [downloads, setDownloads] = useState([]);
     const [previewItem, setPreviewItem] = useState(null);
-    const [editorSubTab, setEditorSubTab] = useState('audio');
-    const [editorFilePath, setEditorFilePath] = useState(null);
-    const [imageEditorFilePath, setImageEditorFilePath] = useState(null);
+    const [editorTabs, setEditorTabs] = useState([]);
+    const [activeEditorTabId, setActiveEditorTabId] = useState(null);
     const [updateState, setUpdateState] = useState(null);
     const [updateDismissed, setUpdateDismissed] = useState(false);
     const [helpOpen, setHelpOpen] = useState(false);
@@ -123,17 +122,49 @@ export default function App() {
     const handleOpenMedia = (entry, _siblings) => {
         setPreviewItem(entry);
     };
+    const openEditorTab = (kind, filePath, titleOverride) => {
+        if (filePath) {
+            const existing = editorTabs.find((t) => t.filePath === filePath && t.kind === kind);
+            if (existing) {
+                setActiveEditorTabId(existing.id);
+                setActiveTab('editor');
+                return;
+            }
+        }
+        const id = `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const title = titleOverride ||
+            (filePath ? filePath.split(/[/\\]/).pop() || filePath : null) ||
+            (kind === 'image' ? '새 이미지' : '새 오디오/비디오');
+        setEditorTabs((prev) => [...prev, { id, kind, filePath, title }]);
+        setActiveEditorTabId(id);
+        setActiveTab('editor');
+    };
+    const handleCloseEditorTab = (tabId) => {
+        setEditorTabs((prev) => {
+            const idx = prev.findIndex((t) => t.id === tabId);
+            const next = prev.filter((t) => t.id !== tabId);
+            if (activeEditorTabId === tabId) {
+                const fallback = next[Math.min(idx, next.length - 1)] ?? null;
+                setActiveEditorTabId(fallback ? fallback.id : null);
+            }
+            return next;
+        });
+    };
+    const handleUpdateEditorTabFile = (tabId, nextPath) => {
+        setEditorTabs((prev) => prev.map((tab) => {
+            if (tab.id !== tabId)
+                return tab;
+            const title = nextPath
+                ? nextPath.split(/[/\\]/).pop() || nextPath
+                : tab.kind === 'image'
+                    ? '새 이미지'
+                    : '새 오디오/비디오';
+            return { ...tab, filePath: nextPath, title };
+        }));
+    };
     const handleEditFile = (filePath, filenameOrFallback, mediaTypeFallback = '') => {
         const type = inferMediaType(filenameOrFallback, mediaTypeFallback);
-        if (type === 'image') {
-            setImageEditorFilePath(filePath);
-            setEditorSubTab('image');
-        }
-        else {
-            setEditorFilePath(filePath);
-            setEditorSubTab('audio');
-        }
-        setActiveTab('editor');
+        openEditorTab(type === 'image' ? 'image' : 'audio', filePath);
     };
     const handleEditDownloaded = (task) => {
         if (!task.filePath)
@@ -166,15 +197,7 @@ export default function App() {
                                 previewItem === null &&
                                 !updateModalOpen &&
                                 !helpOpen &&
-                                !settingsOpen, downloads: downloads, onPlayDownloaded: handlePlayDownloaded, onRecordingSaved: (savedPath) => {
-                                setEditorFilePath(savedPath);
-                                setEditorSubTab('audio');
-                                setActiveTab('editor');
-                            }, onCaptureSaved: (savedPath) => {
-                                setImageEditorFilePath(savedPath);
-                                setEditorSubTab('image');
-                                setActiveTab('editor');
-                            } }) }), activeTab === 'downloads' && (_jsx(DownloadsPane, { tasks: downloads, onPlayDownloaded: handlePlayDownloaded, onEditDownloaded: handleEditDownloaded, onTasksChanged: setDownloads })), activeTab === 'explorer' && (_jsx(ExplorerPane, { currentDir: currentDir, entries: entries, error: error, onNavigateDir: loadDirectory, onOpenMedia: handleOpenMedia, onEditMedia: (entry) => handleEditFile(entry.path, entry.name, entry.mediaType) })), activeTab === 'editor' && (_jsx(EditorPane, { subTab: editorSubTab, onChangeSubTab: setEditorSubTab, audioFilePath: editorFilePath, onSelectAudioFilePath: setEditorFilePath, imageFilePath: imageEditorFilePath, onSelectImageFilePath: setImageEditorFilePath }))] }), _jsx(QuickMediaDialog, { item: previewItem, onClose: () => setPreviewItem(null), onOpenInEditor: (item) => handleEditFile(item.path, item.name, item.mediaType) }), _jsx(HelpDialog, { open: helpOpen, version: updateState?.currentVersion, onClose: () => setHelpOpen(false) }), _jsx(SettingsDialog, { open: settingsOpen, settings: settings, onSave: async (next) => {
+                                !settingsOpen, downloads: downloads, onPlayDownloaded: handlePlayDownloaded, onRecordingSaved: (savedPath) => openEditorTab('audio', savedPath), onCaptureSaved: (savedPath) => openEditorTab('image', savedPath) }) }), activeTab === 'downloads' && (_jsx(DownloadsPane, { tasks: downloads, onPlayDownloaded: handlePlayDownloaded, onEditDownloaded: handleEditDownloaded, onTasksChanged: setDownloads })), activeTab === 'explorer' && (_jsx(ExplorerPane, { currentDir: currentDir, entries: entries, error: error, onNavigateDir: loadDirectory, onOpenMedia: handleOpenMedia, onEditMedia: (entry) => handleEditFile(entry.path, entry.name, entry.mediaType) })), _jsx("div", { className: activeTab === 'editor' ? 'pane-visible' : 'pane-hidden', children: _jsx(EditorPane, { tabs: editorTabs, activeTabId: activeEditorTabId, onSelectTab: setActiveEditorTabId, onCloseTab: handleCloseEditorTab, onAddTab: (kind) => openEditorTab(kind, null), onUpdateTabFile: handleUpdateEditorTabFile }) })] }), _jsx(QuickMediaDialog, { item: previewItem, onClose: () => setPreviewItem(null), onOpenInEditor: (item) => handleEditFile(item.path, item.name, item.mediaType) }), _jsx(HelpDialog, { open: helpOpen, version: updateState?.currentVersion, onClose: () => setHelpOpen(false) }), _jsx(SettingsDialog, { open: settingsOpen, settings: settings, onSave: async (next) => {
                     const updated = await window.snagmedia.updateSettings(next);
                     setSettings(updated);
                 }, onClose: () => setSettingsOpen(false) }), _jsx("dialog", { ref: updateDialogRef, className: "update-dialog", "aria-labelledby": "update-dialog-title", onCancel: (e) => {

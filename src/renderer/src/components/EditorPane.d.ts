@@ -1,9 +1,15 @@
-export type EditorSubTab = 'audio' | 'image';
-export default function EditorPane({ subTab, onChangeSubTab, audioFilePath, onSelectAudioFilePath, imageFilePath, onSelectImageFilePath }: {
-    subTab: EditorSubTab;
-    onChangeSubTab: (tab: EditorSubTab) => void;
-    audioFilePath: string | null;
-    onSelectAudioFilePath: (path: string | null) => void;
-    imageFilePath: string | null;
-    onSelectImageFilePath: (path: string | null) => void;
+export type EditorTabKind = 'audio' | 'image';
+export interface EditorTabItem {
+    id: string;
+    kind: EditorTabKind;
+    filePath: string | null;
+    title: string;
+}
+export default function EditorPane({ tabs, activeTabId, onSelectTab, onCloseTab, onAddTab, onUpdateTabFile }: {
+    tabs: EditorTabItem[];
+    activeTabId: string | null;
+    onSelectTab: (tabId: string) => void;
+    onCloseTab: (tabId: string) => void;
+    onAddTab: (kind: EditorTabKind) => void;
+    onUpdateTabFile: (tabId: string, filePath: string | null) => void;
 }): import("react").JSX.Element;

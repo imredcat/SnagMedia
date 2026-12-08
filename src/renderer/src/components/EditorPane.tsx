@@ -1,60 +1,128 @@
-import { Image as ImageIcon, Music } from 'lucide-react';
+import { Image as ImageIcon, Music, Plus, X } from 'lucide-react';
 import AudioEditorPane from './AudioEditorPane';
 import ImageEditorPane from './ImageEditorPane';
 
-export type EditorSubTab = 'audio' | 'image';
+export type EditorTabKind = 'audio' | 'image';
+
+export interface EditorTabItem {
+  id: string;
+  kind: EditorTabKind;
+  filePath: string | null;
+  title: string;
+}
 
 export default function EditorPane({
-  subTab,
-  onChangeSubTab,
-  audioFilePath,
-  onSelectAudioFilePath,
-  imageFilePath,
-  onSelectImageFilePath
+  tabs,
+  activeTabId,
+  onSelectTab,
+  onCloseTab,
+  onAddTab,
+  onUpdateTabFile
 }: {
-  subTab: EditorSubTab;
-  onChangeSubTab: (tab: EditorSubTab) => void;
-  audioFilePath: string | null;
-  onSelectAudioFilePath: (path: string | null) => void;
-  imageFilePath: string | null;
-  onSelectImageFilePath: (path: string | null) => void;
+  tabs: EditorTabItem[];
+  activeTabId: string | null;
+  onSelectTab: (tabId: string) => void;
+  onCloseTab: (tabId: string) => void;
+  onAddTab: (kind: EditorTabKind) => void;
+  onUpdateTabFile: (tabId: string, filePath: string | null) => void;
 }) {
   return (
     <section className="editor-container">
-      <div className="editor-subtabs" role="tablist" aria-label="편집기 유형">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'audio'}
-          className={`editor-subtab-btn ${subTab === 'audio' ? 'active' : ''}`}
-          onClick={() => onChangeSubTab('audio')}
-        >
-          <Music size={14} aria-hidden="true" />
-          <span>오디오 / 비디오 편집</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'image'}
-          className={`editor-subtab-btn ${subTab === 'image' ? 'active' : ''}`}
-          onClick={() => onChangeSubTab('image')}
-        >
-          <ImageIcon size={14} aria-hidden="true" />
-          <span>이미지 편집</span>
-        </button>
+      <div className="browser-tabbar editor-tabbar">
+        <div className="browser-tabs" role="tablist" aria-label="편집기 탭">
+          {tabs.map((tab) => {
+            const isActive = tab.id === activeTabId;
+            return (
+              <div
+                key={tab.id}
+                className={`browser-tab-item ${isActive ? 'is-active' : ''}`}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className="browser-tab"
+                  onClick={() => onSelectTab(tab.id)}
+                  title={tab.filePath ?? tab.title}
+                >
+                  <span className="browser-tab-indicator" aria-hidden="true" />
+                  {tab.kind === 'image' ? (
+                    <ImageIcon size={13} aria-hidden="true" />
+                  ) : (
+                    <Music size={13} aria-hidden="true" />
+                  )}
+                  <span className="browser-tab-title">{tab.title}</span>
+                </button>
+                <button
+                  type="button"
+                  className="browser-tab-close"
+                  onClick={() => onCloseTab(tab.id)}
+                  aria-label={`${tab.title} 탭 닫기`}
+                  title="탭 닫기"
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="editor-tabbar-actions">
+          <button
+            type="button"
+            className="text-btn"
+            onClick={() => onAddTab('audio')}
+            title="새 오디오/비디오 편집 탭 추가"
+          >
+            <Plus size={13} aria-hidden="true" />
+            <span>오디오/비디오</span>
+          </button>
+          <button
+            type="button"
+            className="text-btn"
+            onClick={() => onAddTab('image')}
+            title="새 이미지 편집 탭 추가"
+          >
+            <Plus size={13} aria-hidden="true" />
+            <span>이미지</span>
+          </button>
+        </div>
       </div>
 
       <div className="editor-subtab-body">
-        {subTab === 'audio' ? (
-          <AudioEditorPane
-            filePath={audioFilePath}
-            onSelectFilePath={onSelectAudioFilePath}
-          />
+        {tabs.length === 0 ? (
+          <div className="empty-state editor-empty-state">
+            <p>열려 있는 편집 탭이 없습니다.</p>
+            <div className="editor-empty-actions">
+              <button type="button" className="text-btn" onClick={() => onAddTab('audio')}>
+                <Music size={14} aria-hidden="true" />
+                <span>새 오디오 / 비디오 편집</span>
+              </button>
+              <button type="button" className="text-btn" onClick={() => onAddTab('image')}>
+                <ImageIcon size={14} aria-hidden="true" />
+                <span>새 이미지 편집</span>
+              </button>
+            </div>
+          </div>
         ) : (
-          <ImageEditorPane
-            filePath={imageFilePath}
-            onSelectFilePath={onSelectImageFilePath}
-          />
+          tabs.map((tab) => (
+            <div
+              key={tab.id}
+              className={tab.id === activeTabId ? 'pane-visible' : 'pane-hidden'}
+            >
+              {tab.kind === 'audio' ? (
+                <AudioEditorPane
+                  filePath={tab.filePath}
+                  onSelectFilePath={(nextPath) => onUpdateTabFile(tab.id, nextPath)}
+                />
+              ) : (
+                <ImageEditorPane
+                  filePath={tab.filePath}
+                  onSelectFilePath={(nextPath) => onUpdateTabFile(tab.id, nextPath)}
+                />
+              )}
+            </div>
+          ))
         )}
       </div>
     </section>
