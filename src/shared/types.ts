@@ -83,6 +83,18 @@ export interface BookmarkItem {
   createdAt: number;
 }
 
+export type ThemeMode = 'light' | 'dark' | 'beige-warm' | 'dark-gold' | 'system';
+
+export interface AppSettings {
+  startPage: string;
+  theme: ThemeMode;
+}
+
+export interface CaptureResult {
+  filePath: string;
+  filename: string;
+}
+
 export type UpdateStatus =
   | 'idle'
   | 'checking'
@@ -121,6 +133,24 @@ export interface SnagMediaAPI {
   listBookmarks: () => Promise<BookmarkItem[]>;
   addBookmark: (title: string, url: string) => Promise<BookmarkItem[]>;
   removeBookmark: (idOrUrl: string) => Promise<BookmarkItem[]>;
+
+  // Settings
+  getSettings: () => Promise<AppSettings>;
+  updateSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>;
+  onSettingsUpdated: (callback: (settings: AppSettings) => void) => () => void;
+
+  // Screen Capture
+  showCaptureMenu: (tabId: string) => Promise<void>;
+  captureFullPage: (tabId: string) => Promise<CaptureResult | null>;
+  startAreaCapture: (tabId: string) => Promise<void>;
+  onCaptureCompleted: (callback: (result: CaptureResult) => void) => () => void;
+  onCaptureStateChanged: (
+    callback: (payload: {
+      tabId: string;
+      mode: 'idle' | 'selecting' | 'capturing';
+      error?: string;
+    }) => void
+  ) => () => void;
 
   // Browser & Media Sniffer
   createTab: (url?: string) => Promise<BrowserTabInfo[]>;

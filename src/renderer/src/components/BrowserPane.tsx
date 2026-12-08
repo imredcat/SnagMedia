@@ -5,7 +5,6 @@ import {
   RotateCw,
   Plus,
   X,
-  ScanSearch,
   Trash2,
   Copy,
   Download,
@@ -19,7 +18,8 @@ import {
   Disc,
   Square,
   CornerDownLeft,
-  ClipboardPaste
+  ClipboardPaste,
+  Camera
 } from 'lucide-react';
 import type {
   BookmarkItem,
@@ -70,6 +70,8 @@ export default function BrowserPane({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [startedId, setStartedId] = useState<string | null>(null);
   const [scanningDom, setScanningDom] = useState(false);
+  const [captureMode, setCaptureMode] = useState<'idle' | 'selecting' | 'capturing'>('idle');
+  const [captureNotice, setCaptureNotice] = useState<string | null>(null);
   const [recordMode, setRecordMode] = useState<RecordMode>('idle');
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordNotice, setRecordNotice] = useState<string | null>(null);
@@ -127,10 +129,25 @@ export default function BrowserPane({
       }
     });
 
+    const unsubCaptureState = window.snagmedia.onCaptureStateChanged(({ mode, error }) => {
+      setCaptureMode(mode);
+      if (error) {
+        setCaptureNotice(error);
+        setTimeout(() => setCaptureNotice(null), 3000);
+      }
+    });
+
+    const unsubCaptureDone = window.snagmedia.onCaptureCompleted(({ filename }) => {
+      setCaptureNotice(`저장됨: ${filename}`);
+      setTimeout(() => setCaptureNotice(null), 3000);
+    });
+
     return () => {
       unsubTabs();
       unsubMedia();
       unsubPicker();
+      unsubCaptureState();
+      unsubCaptureDone();
     };
   }, []);
 
@@ -612,14 +629,27 @@ export default function BrowserPane({
         </div>
 
         <form className="url-form" onSubmit={handleNavigate}>
-          <input
-            type="text"
-            className="url-input"
-            aria-label="주소 또는 검색어 입력"
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="URL을 입력하거나 검색어를 입력하세요..."
-          />
+          <div className="url-input-group">
+            <input
+              type="text"
+              className="url-input"
+              aria-label="주소 또는 검색어 입력"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="URL을 입력하거나 검색어를 입력하세요..."
+            />
+            <button
+              type="button"
+              className={`url-bookmark-btn ${isBookmarked ? 'bookmark-btn-active' : ''}`}
+              disabled={!activeTab?.url}
+              onClick={handleToggleBookmark}
+              aria-pressed={isBookmarked}
+              aria-label={isBookmarked ? '즐겨찾기 해제' : '현재 페이지 즐겨찾기 추가'}
+              title={isBookmarked ? '즐겨찾기 해제' : '현재 페이지 즐겨찾기 추가'}
+            >
+              <Star size={14} fill={isBookmarked ? '#facc15' : 'none'} aria-hidden="true" />
+            </button>
+          </div>
         </form>
 
         <button
@@ -641,18 +671,6 @@ export default function BrowserPane({
         >
           <ClipboardPaste size={13} aria-hidden="true" />
           <span>붙여넣기 이동</span>
-        </button>
-
-        <button
-          type="button"
-          className={`icon-btn ${isBookmarked ? 'bookmark-btn-active' : ''}`}
-          disabled={!activeTab?.url}
-          onClick={handleToggleBookmark}
-          aria-pressed={isBookmarked}
-          aria-label={isBookmarked ? '즐겨찾기 해제' : '현재 페이지 즐겨찾기 추가'}
-          title={isBookmarked ? '즐겨찾기 해제' : '현재 페이지 즐겨찾기 추가'}
-        >
-          <Star size={14} fill={isBookmarked ? '#facc15' : 'none'} aria-hidden="true" />
         </button>
 
         <div className="nav-actions">
@@ -707,13 +725,21 @@ export default function BrowserPane({
           </button>
           <button
             type="button"
-            className="text-btn"
-            disabled={!activeTabId || scanningDom}
-            onClick={handleScanDom}
-            title="현재 화면에 포함된 이미지·비디오 요소 직접 스캔"
+            className={`text-btn ${captureMode !== 'idle' ? 'text-btn-active' : ''}`}
+            disabled={!activeTabId || captureMode === 'capturing'}
+            onClick={() => activeTabId && window.snagmedia.showCaptureMenu(activeTabId)}
+            title={captureNotice ?? '웹페이지 전체 또는 선택 영역을 이미지로 캡쳐'}
           >
-            <ScanSearch size={14} className={scanningDom ? 'spin' : ''} aria-hidden="true" />
-            <span>{scanningDom ? '스캔 중...' : '화면 스캔'}</span>
+            <Camera size={14} aria-hidden="true" />
+            <span>
+              {captureNotice
+                ? captureNotice
+                : captureMode === 'selecting'
+                  ? '영역 선택 중'
+                  : captureMode === 'capturing'
+                    ? '캡쳐 중...'
+                    : '화면 캡쳐'}
+            </span>
           </button>
           <button
             className={`text-btn ${panelOpen ? 'text-btn-active' : ''}`}
@@ -820,18 +846,32 @@ export default function BrowserPane({
                   </button>
                 ))}
               </div>
-              <button
-                className="icon-btn"
-                disabled={!activeTabId || currentMedia.length === 0}
-                onClick={() => {
-                  if (!activeTabId) return;
-                  window.snagmedia.clearDetectedMedia(activeTabId);
-                  setMediaMap((prev) => ({ ...prev, [activeTabId]: [] }));
-                }}
-                title="목록 비우기"
-              >
-                <Trash2 size={13} />
-              </button>
+              <div className="sniffer-header-actions">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={!activeTabId || scanningDom}
+                  onClick={handleScanDom}
+                  title="화면 스캔 (현재 페이지 미디어 새로고침)"
+                  aria-label="화면 스캔"
+                >
+                  <RotateCw size={13} className={scanningDom ? 'spin' : ''} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={!activeTabId || currentMedia.length === 0}
+                  onClick={() => {
+                    if (!activeTabId) return;
+                    window.snagmedia.clearDetectedMedia(activeTabId);
+                    setMediaMap((prev) => ({ ...prev, [activeTabId]: [] }));
+                  }}
+                  title="목록 비우기"
+                  aria-label="목록 비우기"
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             <div className="sniffer-list">
@@ -908,7 +948,7 @@ export default function BrowserPane({
                 <div className="empty-state">
                   감지된 미디어가 없습니다.
                   <br />
-                  페이지를 탐색하거나 [화면 스캔]을 눌러보세요.
+                  페이지를 탐색하거나 상단 새로고침(↻)을 눌러보세요.
                 </div>
               )}
             </div>

@@ -1,12 +1,13 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useEffect, useRef, useState } from 'react';
-import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal, RefreshCw, ArrowDownToLine, X, HelpCircle } from 'lucide-react';
+import { Globe, FolderOpen, Download, SlidersHorizontal, RefreshCw, ArrowDownToLine, X, HelpCircle, Settings } from 'lucide-react';
 import AudioEditorPane from './components/AudioEditorPane';
 import BrowserPane from './components/BrowserPane';
 import DownloadsPane from './components/DownloadsPane';
 import ExplorerPane from './components/ExplorerPane';
 import HelpDialog from './components/HelpDialog';
 import QuickMediaDialog from './components/QuickMediaDialog';
+import SettingsDialog from './components/SettingsDialog';
 function inferMediaType(filename, fallback) {
     const ext = filename.split('.').pop()?.toLowerCase() ?? '';
     if (['mp4', 'mkv', 'webm', 'mov', 'avi', 'flv', 'm4v'].includes(ext))
@@ -25,7 +26,6 @@ function inferMediaType(filename, fallback) {
 }
 export default function App() {
     const [activeTab, setActiveTab] = useState('browser');
-    const [nativeInfo, setNativeInfo] = useState(null);
     const [currentDir, setCurrentDir] = useState('');
     const [entries, setEntries] = useState([]);
     const [downloads, setDownloads] = useState([]);
@@ -34,6 +34,11 @@ export default function App() {
     const [updateState, setUpdateState] = useState(null);
     const [updateDismissed, setUpdateDismissed] = useState(false);
     const [helpOpen, setHelpOpen] = useState(false);
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const [settings, setSettings] = useState({
+        startPage: 'https://www.google.com',
+        theme: 'dark'
+    });
     const [error, setError] = useState(null);
     const updateDialogRef = useRef(null);
     const updateModalOpen = Boolean(updateState &&
@@ -67,13 +72,29 @@ export default function App() {
         }
     };
     useEffect(() => {
-        window.snagmedia.getNativeInfo().then(setNativeInfo).catch((e) => setError(String(e)));
+        const applyTheme = (mode, systemDark) => {
+            const resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+            document.documentElement.dataset.theme = resolved;
+        };
+        const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        applyTheme(settings.theme, mediaQuery.matches);
+        const handleSystemChange = (e) => {
+            if (settings.theme === 'system') {
+                applyTheme('system', e.matches);
+            }
+        };
+        mediaQuery.addEventListener('change', handleSystemChange);
+        return () => mediaQuery.removeEventListener('change', handleSystemChange);
+    }, [settings.theme]);
+    useEffect(() => {
+        window.snagmedia.getSettings().then(setSettings).catch(() => { });
         window.snagmedia
             .getDefaultDownloadsDir()
             .then((dir) => loadDirectory(dir))
             .catch((e) => setError(String(e)));
         window.snagmedia.listDownloads().then(setDownloads).catch(() => { });
         window.snagmedia.getUpdateState().then(setUpdateState).catch(() => { });
+        const unsubSettings = window.snagmedia.onSettingsUpdated(setSettings);
         const unsubUpdate = window.snagmedia.onUpdateStatus((nextState) => {
             setUpdateState(nextState);
             if (nextState.status === 'available') {
@@ -91,6 +112,7 @@ export default function App() {
             });
         });
         return () => {
+            unsubSettings();
             unsubDownload();
             unsubUpdate();
         };
@@ -121,7 +143,11 @@ export default function App() {
                                     setActiveTab('explorer');
                                     if (currentDir)
                                         loadDirectory(currentDir);
-                                }, children: [_jsx(FolderOpen, { size: 15 }), _jsx("span", { children: "\uD30C\uC77C \uD0D0\uC0C9\uAE30" })] }), _jsxs("button", { className: activeTab === 'editor' ? 'active' : '', onClick: () => setActiveTab('editor'), children: [_jsx(SlidersHorizontal, { size: 15 }), _jsx("span", { children: "\uD3B8\uC9D1\uAE30" })] })] }), _jsx("div", { className: "titlebar-right", children: _jsxs("button", { type: "button", className: "help-trigger-btn", onClick: () => setHelpOpen(true), title: "SnagMedia \uC0AC\uC6A9 \uB3C4\uC6C0\uB9D0", "aria-label": "\uB3C4\uC6C0\uB9D0 \uC5F4\uAE30", children: [_jsx(HelpCircle, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uB3C4\uC6C0\uB9D0" })] }) })] }), _jsxs("main", { className: "workspace", children: [_jsx("div", { className: activeTab === 'browser' ? 'pane-visible' : 'pane-hidden', children: _jsx(BrowserPane, { isActive: activeTab === 'browser' && previewItem === null && !updateModalOpen && !helpOpen, downloads: downloads, onPlayDownloaded: handlePlayDownloaded, onRecordingSaved: (savedPath) => {
+                                }, children: [_jsx(FolderOpen, { size: 15 }), _jsx("span", { children: "\uD30C\uC77C \uD0D0\uC0C9\uAE30" })] }), _jsxs("button", { className: activeTab === 'editor' ? 'active' : '', onClick: () => setActiveTab('editor'), children: [_jsx(SlidersHorizontal, { size: 15 }), _jsx("span", { children: "\uD3B8\uC9D1\uAE30" })] })] }), _jsxs("div", { className: "titlebar-right", children: [_jsxs("button", { type: "button", className: "help-trigger-btn", onClick: () => setSettingsOpen(true), title: "SnagMedia \uC124\uC815", "aria-label": "\uC124\uC815 \uC5F4\uAE30", children: [_jsx(Settings, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uC124\uC815" })] }), _jsxs("button", { type: "button", className: "help-trigger-btn", onClick: () => setHelpOpen(true), title: "SnagMedia \uC0AC\uC6A9 \uB3C4\uC6C0\uB9D0", "aria-label": "\uB3C4\uC6C0\uB9D0 \uC5F4\uAE30", children: [_jsx(HelpCircle, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uB3C4\uC6C0\uB9D0" })] })] })] }), _jsxs("main", { className: "workspace", children: [_jsx("div", { className: activeTab === 'browser' ? 'pane-visible' : 'pane-hidden', children: _jsx(BrowserPane, { isActive: activeTab === 'browser' &&
+                                previewItem === null &&
+                                !updateModalOpen &&
+                                !helpOpen &&
+                                !settingsOpen, downloads: downloads, onPlayDownloaded: handlePlayDownloaded, onRecordingSaved: (savedPath) => {
                                 setEditorFilePath(savedPath);
                                 setActiveTab('editor');
                             } }) }), activeTab === 'downloads' && (_jsx(DownloadsPane, { tasks: downloads, onPlayDownloaded: handlePlayDownloaded })), activeTab === 'explorer' && (_jsx(ExplorerPane, { currentDir: currentDir, entries: entries, error: error, onNavigateDir: loadDirectory, onOpenMedia: handleOpenMedia, onEditMedia: (entry) => {
@@ -130,7 +156,10 @@ export default function App() {
                         } })), activeTab === 'editor' && (_jsx(AudioEditorPane, { filePath: editorFilePath, onSelectFilePath: setEditorFilePath }))] }), _jsx(QuickMediaDialog, { item: previewItem, onClose: () => setPreviewItem(null), onOpenInEditor: (item) => {
                     setEditorFilePath(item.path);
                     setActiveTab('editor');
-                } }), _jsx(HelpDialog, { open: helpOpen, version: updateState?.currentVersion, onClose: () => setHelpOpen(false) }), _jsx("dialog", { ref: updateDialogRef, className: "update-dialog", "aria-labelledby": "update-dialog-title", onCancel: (e) => {
+                } }), _jsx(HelpDialog, { open: helpOpen, version: updateState?.currentVersion, onClose: () => setHelpOpen(false) }), _jsx(SettingsDialog, { open: settingsOpen, settings: settings, onSave: async (next) => {
+                    const updated = await window.snagmedia.updateSettings(next);
+                    setSettings(updated);
+                }, onClose: () => setSettingsOpen(false) }), _jsx("dialog", { ref: updateDialogRef, className: "update-dialog", "aria-labelledby": "update-dialog-title", onCancel: (e) => {
                     if (updateState?.status === 'downloading' || updateState?.status === 'installing') {
                         e.preventDefault();
                         return;
@@ -143,13 +172,13 @@ export default function App() {
                                                 ? `다운로드 중 (${updateState.progress ?? 0}%)`
                                                 : updateState.status === 'installing'
                                                     ? '설치 중...'
-                                                    : '지금 다운로드 및 설치' })] })] })] })) }), _jsxs("footer", { className: "statusbar", children: [_jsxs("div", { className: "status-item", children: [_jsx(Cpu, { size: 13 }), _jsxs("span", { children: ["\uBBF8\uB514\uC5B4 \uC5D4\uC9C4:", ' ', nativeInfo ? `v${nativeInfo.version} (${nativeInfo.os}/${nativeInfo.arch})` : '연결 중...'] })] }), _jsxs("div", { className: "status-item", children: [_jsxs("span", { children: ["\uD56D\uBAA9 ", entries.length, "\uAC1C"] }), _jsxs("button", { type: "button", className: "status-update-btn", disabled: updateState?.status === 'checking' ||
-                                    updateState?.status === 'downloading' ||
-                                    updateState?.status === 'installing', onClick: () => window.snagmedia.checkForUpdates(false), title: "\uCD5C\uC2E0 \uBC84\uC804 \uC5C5\uB370\uC774\uD2B8 \uD655\uC778", children: [_jsx(RefreshCw, { size: 11, className: updateState?.status === 'checking' ? 'spin' : '', "aria-hidden": "true" }), _jsx("span", { children: updateState?.status === 'checking'
-                                            ? '확인 중...'
-                                            : updateState?.status === 'up-to-date'
-                                                ? `최신 버전 (v${updateState.currentVersion})`
-                                                : updateState?.status === 'error'
-                                                    ? '업데이트 확인 실패'
-                                                    : `v${updateState?.currentVersion ?? '0.1.0'} · 업데이트 확인` })] })] })] })] }));
+                                                    : '지금 다운로드 및 설치' })] })] })] })) }), _jsx("footer", { className: "statusbar", children: _jsxs("div", { className: "status-item", children: [_jsxs("span", { children: ["\uD56D\uBAA9 ", entries.length, "\uAC1C"] }), _jsxs("button", { type: "button", className: "status-update-btn", disabled: updateState?.status === 'checking' ||
+                                updateState?.status === 'downloading' ||
+                                updateState?.status === 'installing', onClick: () => window.snagmedia.checkForUpdates(false), title: "\uCD5C\uC2E0 \uBC84\uC804 \uC5C5\uB370\uC774\uD2B8 \uD655\uC778", children: [_jsx(RefreshCw, { size: 11, className: updateState?.status === 'checking' ? 'spin' : '', "aria-hidden": "true" }), _jsx("span", { children: updateState?.status === 'checking'
+                                        ? '확인 중...'
+                                        : updateState?.status === 'up-to-date'
+                                            ? `최신 버전 (v${updateState.currentVersion})`
+                                            : updateState?.status === 'error'
+                                                ? '업데이트 확인 실패'
+                                                : `v${updateState?.currentVersion ?? '0.1.0'} · 업데이트 확인` })] })] }) })] }));
 }

@@ -1,8 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
+  AppSettings,
   BookmarkItem,
   BrowserBounds,
   BrowserTabInfo,
+  CaptureResult,
   DetectedMediaItem,
   DownloadRequest,
   DownloadTask,
@@ -28,6 +30,33 @@ const api: SnagMediaAPI = {
   listBookmarks: () => ipcRenderer.invoke('bookmarks:list'),
   addBookmark: (title: string, url: string) => ipcRenderer.invoke('bookmarks:add', title, url),
   removeBookmark: (idOrUrl: string) => ipcRenderer.invoke('bookmarks:remove', idOrUrl),
+
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  updateSettings: (partial: Partial<AppSettings>) => ipcRenderer.invoke('settings:update', partial),
+  onSettingsUpdated: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, settings: AppSettings) =>
+      callback(settings);
+    ipcRenderer.on('settings:updated', listener);
+    return () => ipcRenderer.removeListener('settings:updated', listener);
+  },
+
+  showCaptureMenu: (tabId: string) => ipcRenderer.invoke('browser:show-capture-menu', tabId),
+  captureFullPage: (tabId: string) => ipcRenderer.invoke('browser:capture-full-page', tabId),
+  startAreaCapture: (tabId: string) => ipcRenderer.invoke('browser:start-area-capture', tabId),
+  onCaptureCompleted: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, result: CaptureResult) =>
+      callback(result);
+    ipcRenderer.on('browser:capture-completed', listener);
+    return () => ipcRenderer.removeListener('browser:capture-completed', listener);
+  },
+  onCaptureStateChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { tabId: string; mode: 'idle' | 'selecting' | 'capturing'; error?: string }
+    ) => callback(payload);
+    ipcRenderer.on('browser:capture-state', listener);
+    return () => ipcRenderer.removeListener('browser:capture-state', listener);
+  },
 
   createTab: (url?: string) => ipcRenderer.invoke('browser:create-tab', url),
   closeTab: (tabId: string) => ipcRenderer.invoke('browser:close-tab', tabId),

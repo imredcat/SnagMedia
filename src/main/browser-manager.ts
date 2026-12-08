@@ -1,12 +1,17 @@
-import { BrowserWindow, WebContentsView, session } from 'electron';
+import { app, BrowserWindow, nativeImage, WebContentsView, session } from 'electron';
 import { randomUUID } from 'crypto';
+import { writeFileSync } from 'fs';
+import { join } from 'path';
+import { sanitizeFilename } from 'snagmedia-native';
 import type {
   BrowserBounds,
   BrowserTabInfo,
+  CaptureResult,
   DetectedMediaItem,
   SniffedMediaType
 } from '../shared/types';
 import { MediaSniffer } from './media-sniffer';
+import { getSettings } from './settings';
 
 export interface PickedMediaPayload {
   url: string;
@@ -62,7 +67,8 @@ export class BrowserManager {
 
   createTab(initialUrl?: string): BrowserTabInfo[] {
     const id = randomUUID().slice(0, 8);
-    const targetUrl = normalizeUrl(initialUrl ?? DEFAULT_HOME_URL);
+    const defaultUrl = getSettings().startPage || DEFAULT_HOME_URL;
+    const targetUrl = normalizeUrl(initialUrl ?? defaultUrl);
 
     const view = new WebContentsView({
       webPreferences: {
@@ -409,6 +415,243 @@ export class BrowserManager {
     }
   }
 
+  private emitCaptureState(
+    tabId: string,
+    mode: 'idle' | 'selecting' | 'capturing',
+    error?: string
+  ): void {
+    if (!this.mainWindow.isDestroyed()) {
+      this.mainWindow.webContents.send('browser:capture-state', { tabId, mode, error });
+    }
+  }
+
+  private saveCapturePng(pngBuffer: Buffer, title: string, suffix: string): CaptureResult {
+    const safeTitle = sanitizeFilename(title || 'capture').slice(0, 60) || 'capture';
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const filename = `${safeTitle}-${suffix}-${timestamp}.png`;
+    const filePath = join(app.getPath('downloads'), filename);
+    writeFileSync(filePath, pngBuffer);
+    const result: CaptureResult = { filePath, filename };
+    if (!this.mainWindow.isDestroyed()) {
+      this.mainWindow.webContents.send('browser:capture-completed', result);
+    }
+    return result;
+  }
+
+  async captureFullPage(tabId: string): Promise<CaptureResult | null> {
+    const tab = this.tabs.get(tabId);
+    if (!tab) return null;
+    const wc = tab.view.webContents;
+    this.emitCaptureState(tabId, 'capturing');
+
+    let origX = 0;
+    let origY = 0;
+    try {
+      const metrics = (await wc.executeJavaScript(`(() => {
+        const docEl = document.documentElement;
+        const body = document.body;
+        const scrollHeight = Math.max(
+          docEl?.scrollHeight || 0,
+          body?.scrollHeight || 0,
+          window.innerHeight || 0
+        );
+        return {
+          origX: window.scrollX || 0,
+          origY: window.scrollY || 0,
+          scrollHeight,
+          clientHeight: window.innerHeight || docEl?.clientHeight || 800,
+          clientWidth: window.innerWidth || docEl?.clientWidth || 1200
+        };
+      })()`)) as {
+        origX: number;
+        origY: number;
+        scrollHeight: number;
+        clientHeight: number;
+        clientWidth: number;
+      };
+
+      origX = metrics.origX;
+      origY = metrics.origY;
+      const maxHeight = Math.min(Math.max(metrics.scrollHeight, metrics.clientHeight), 16000);
+      const stepHeight = Math.max(100, metrics.clientHeight);
+
+      let outBuf: Buffer | null = null;
+      let physWidth = 0;
+      let totalPhysHeight = 0;
+      let scale = 1;
+
+      for (let y = 0; y < maxHeight; y += stepHeight) {
+        const actualY = (await wc.executeJavaScript(
+          `(() => { window.scrollTo(${origX}, ${y}); return window.scrollY || 0; })()`
+        )) as number;
+
+        await new Promise((resolve) => setTimeout(resolve, 140));
+
+        const tile = await wc.capturePage();
+        const tileSize = tile.getSize();
+        const tileBmp = tile.toBitmap();
+
+        if (!outBuf) {
+          physWidth = tileSize.width;
+          scale = tileSize.height / stepHeight;
+          totalPhysHeight = Math.max(1, Math.round(maxHeight * scale));
+          outBuf = Buffer.alloc(physWidth * totalPhysHeight * 4);
+        }
+
+        const cssOffsetInTile = Math.max(0, y - actualY);
+        const cssRowsNeeded = Math.min(stepHeight, maxHeight - y);
+        const srcRowStart = Math.round(cssOffsetInTile * scale);
+        const dstRowStart = Math.round(y * scale);
+        const availableSrcRows = Math.max(0, tileSize.height - srcRowStart);
+        const availableDstRows = Math.max(0, totalPhysHeight - dstRowStart);
+        const rowsToCopy = Math.min(
+          Math.round(cssRowsNeeded * scale),
+          availableSrcRows,
+          availableDstRows
+        );
+
+        if (rowsToCopy > 0) {
+          const rowBytes = physWidth * 4;
+          const srcByteStart = srcRowStart * rowBytes;
+          const dstByteStart = dstRowStart * rowBytes;
+          tileBmp.copy(outBuf, dstByteStart, srcByteStart, srcByteStart + rowsToCopy * rowBytes);
+        }
+      }
+
+      if (!outBuf || physWidth <= 0 || totalPhysHeight <= 0) {
+        this.emitCaptureState(tabId, 'idle', '캡쳐할 화면이 없습니다.');
+        return null;
+      }
+
+      const png = nativeImage
+        .createFromBitmap(outBuf, { width: physWidth, height: totalPhysHeight })
+        .toPNG();
+      const result = this.saveCapturePng(png, tab.title || 'page', 'full');
+      this.emitCaptureState(tabId, 'idle');
+      return result;
+    } catch (err) {
+      this.emitCaptureState(
+        tabId,
+        'idle',
+        err instanceof Error ? err.message : '전체 페이지 캡쳐에 실패했습니다.'
+      );
+      return null;
+    } finally {
+      await wc.executeJavaScript(`window.scrollTo(${origX}, ${origY})`).catch(() => {});
+    }
+  }
+
+  async startAreaCapture(tabId: string): Promise<void> {
+    const tab = this.tabs.get(tabId);
+    if (!tab) return;
+
+    await tab.view.webContents
+      .executeJavaScript(
+        'window.__snagmediaCaptureCleanup && window.__snagmediaCaptureCleanup();'
+      )
+      .catch(() => {});
+
+    const script = `(() => {
+      if (window.__snagmediaCaptureCleanup) window.__snagmediaCaptureCleanup();
+
+      const backdrop = document.createElement('div');
+      backdrop.style.cssText = 'position:fixed;inset:0;z-index:2147483646;cursor:crosshair;background:rgba(0,0,0,0.28);user-select:none;';
+
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;border:2px solid #4f8cff;background:rgba(79,140,255,0.14);box-shadow:0 0 0 9999px rgba(0,0,0,0.25);pointer-events:none;display:none;z-index:2147483647;';
+
+      const badge = document.createElement('div');
+      badge.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;padding:6px 12px;border-radius:999px;background:#111622;color:#fff;font:600 12px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.45);';
+      badge.textContent = '드래그하여 캡쳐할 영역을 선택하세요 (ESC 취소)';
+
+      document.documentElement.appendChild(backdrop);
+      document.documentElement.appendChild(box);
+      document.documentElement.appendChild(badge);
+
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+
+      const updateBox = (x1, y1, x2, y2) => {
+        const left = Math.min(x1, x2);
+        const top = Math.min(y1, y2);
+        const width = Math.abs(x2 - x1);
+        const height = Math.abs(y2 - y1);
+        box.style.display = 'block';
+        box.style.left = left + 'px';
+        box.style.top = top + 'px';
+        box.style.width = width + 'px';
+        box.style.height = height + 'px';
+        badge.textContent = Math.round(width) + ' × ' + Math.round(height) + ' px (놓으면 캡쳐 · ESC 취소)';
+        return { x: left, y: top, width, height };
+      };
+
+      const cleanup = () => {
+        backdrop.removeEventListener('mousedown', onMouseDown, true);
+        window.removeEventListener('mousemove', onMouseMove, true);
+        window.removeEventListener('mouseup', onMouseUp, true);
+        window.removeEventListener('keydown', onKeyDown, true);
+        backdrop.remove();
+        box.remove();
+        badge.remove();
+        delete window.__snagmediaCaptureCleanup;
+      };
+
+      const onMouseDown = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        backdrop.style.background = 'transparent';
+        updateBox(startX, startY, startX, startY);
+      };
+
+      const onMouseMove = (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        updateBox(startX, startY, e.clientX, e.clientY);
+      };
+
+      const onMouseUp = (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragging = false;
+        const rect = updateBox(startX, startY, e.clientX, e.clientY);
+        cleanup();
+        if (rect.width < 6 || rect.height < 6) {
+          console.debug('__SNAGMEDIA_CAPTURE_CANCEL__');
+          return;
+        }
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            console.debug('__SNAGMEDIA_CAPTURE_RECT__:' + JSON.stringify(rect));
+          });
+        });
+      };
+
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          cleanup();
+          console.debug('__SNAGMEDIA_CAPTURE_CANCEL__');
+        }
+      };
+
+      window.__snagmediaCaptureCleanup = cleanup;
+      backdrop.addEventListener('mousedown', onMouseDown, true);
+      window.addEventListener('mousemove', onMouseMove, true);
+      window.addEventListener('mouseup', onMouseUp, true);
+      window.addEventListener('keydown', onKeyDown, true);
+    })();`;
+
+    await tab.view.webContents.executeJavaScript(script).catch(() => {});
+    this.emitCaptureState(tabId, 'selecting');
+  }
+
   private bindTabEvents(tab: ManagedTab): void {
     const wc = tab.view.webContents;
 
@@ -453,6 +696,36 @@ export class BrowserManager {
 
     wc.on('console-message', async (details) => {
       const message = details.message;
+      if (message === '__SNAGMEDIA_CAPTURE_CANCEL__') {
+        this.emitCaptureState(tab.id, 'idle');
+        return;
+      }
+      if (message.startsWith('__SNAGMEDIA_CAPTURE_RECT__:')) {
+        try {
+          const rect = JSON.parse(message.slice('__SNAGMEDIA_CAPTURE_RECT__:'.length)) as {
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+          };
+          this.emitCaptureState(tab.id, 'capturing');
+          const img = await wc.capturePage({
+            x: Math.max(0, Math.round(rect.x)),
+            y: Math.max(0, Math.round(rect.y)),
+            width: Math.max(1, Math.round(rect.width)),
+            height: Math.max(1, Math.round(rect.height))
+          });
+          this.saveCapturePng(img.toPNG(), tab.title || 'page', 'area');
+          this.emitCaptureState(tab.id, 'idle');
+        } catch (err) {
+          this.emitCaptureState(
+            tab.id,
+            'idle',
+            err instanceof Error ? err.message : '영역 캡쳐에 실패했습니다.'
+          );
+        }
+        return;
+      }
       if (message === '__SNAGMEDIA_PICKER_CANCEL__') {
         this.emitPickerState(tab.id, false, 0);
         return;

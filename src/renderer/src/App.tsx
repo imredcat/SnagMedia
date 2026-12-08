@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Globe, FolderOpen, Download, Cpu, SlidersHorizontal, RefreshCw, ArrowDownToLine, X, HelpCircle } from 'lucide-react';
-import type { DownloadTask, ExplorerFileEntry, NativeRuntimeInfo, UpdateState } from '@shared/types';
+import { Globe, FolderOpen, Download, SlidersHorizontal, RefreshCw, ArrowDownToLine, X, HelpCircle, Settings } from 'lucide-react';
+import type { AppSettings, DownloadTask, ExplorerFileEntry, ThemeMode, UpdateState } from '@shared/types';
 import AudioEditorPane from './components/AudioEditorPane';
 import BrowserPane from './components/BrowserPane';
 import DownloadsPane from './components/DownloadsPane';
 import ExplorerPane from './components/ExplorerPane';
 import HelpDialog from './components/HelpDialog';
 import QuickMediaDialog from './components/QuickMediaDialog';
+import SettingsDialog from './components/SettingsDialog';
 
 type ActiveTab = 'browser' | 'downloads' | 'explorer' | 'editor';
 
@@ -23,7 +24,6 @@ function inferMediaType(filename: string, fallback: string): 'video' | 'audio' |
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('browser');
-  const [nativeInfo, setNativeInfo] = useState<NativeRuntimeInfo | null>(null);
   const [currentDir, setCurrentDir] = useState<string>('');
   const [entries, setEntries] = useState<ExplorerFileEntry[]>([]);
   const [downloads, setDownloads] = useState<DownloadTask[]>([]);
@@ -32,6 +32,11 @@ export default function App() {
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<AppSettings>({
+    startPage: 'https://www.google.com',
+    theme: 'dark'
+  });
   const [error, setError] = useState<string | null>(null);
   const updateDialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -68,13 +73,33 @@ export default function App() {
   };
 
   useEffect(() => {
-    window.snagmedia.getNativeInfo().then(setNativeInfo).catch((e) => setError(String(e)));
+    const applyTheme = (mode: ThemeMode, systemDark: boolean) => {
+      const resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+      document.documentElement.dataset.theme = resolved;
+    };
+
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    applyTheme(settings.theme, mediaQuery.matches);
+
+    const handleSystemChange = (e: MediaQueryListEvent) => {
+      if (settings.theme === 'system') {
+        applyTheme('system', e.matches);
+      }
+    };
+    mediaQuery.addEventListener('change', handleSystemChange);
+    return () => mediaQuery.removeEventListener('change', handleSystemChange);
+  }, [settings.theme]);
+
+  useEffect(() => {
+    window.snagmedia.getSettings().then(setSettings).catch(() => {});
     window.snagmedia
       .getDefaultDownloadsDir()
       .then((dir) => loadDirectory(dir))
       .catch((e) => setError(String(e)));
     window.snagmedia.listDownloads().then(setDownloads).catch(() => {});
     window.snagmedia.getUpdateState().then(setUpdateState).catch(() => {});
+
+    const unsubSettings = window.snagmedia.onSettingsUpdated(setSettings);
 
     const unsubUpdate = window.snagmedia.onUpdateStatus((nextState) => {
       setUpdateState(nextState);
@@ -94,6 +119,7 @@ export default function App() {
     });
 
     return () => {
+      unsubSettings();
       unsubDownload();
       unsubUpdate();
     };
@@ -169,6 +195,16 @@ export default function App() {
           <button
             type="button"
             className="help-trigger-btn"
+            onClick={() => setSettingsOpen(true)}
+            title="SnagMedia 설정"
+            aria-label="설정 열기"
+          >
+            <Settings size={14} aria-hidden="true" />
+            <span>설정</span>
+          </button>
+          <button
+            type="button"
+            className="help-trigger-btn"
             onClick={() => setHelpOpen(true)}
             title="SnagMedia 사용 도움말"
             aria-label="도움말 열기"
@@ -182,7 +218,13 @@ export default function App() {
       <main className="workspace">
         <div className={activeTab === 'browser' ? 'pane-visible' : 'pane-hidden'}>
           <BrowserPane
-            isActive={activeTab === 'browser' && previewItem === null && !updateModalOpen && !helpOpen}
+            isActive={
+              activeTab === 'browser' &&
+              previewItem === null &&
+              !updateModalOpen &&
+              !helpOpen &&
+              !settingsOpen
+            }
             downloads={downloads}
             onPlayDownloaded={handlePlayDownloaded}
             onRecordingSaved={(savedPath) => {
@@ -231,6 +273,16 @@ export default function App() {
         open={helpOpen}
         version={updateState?.currentVersion}
         onClose={() => setHelpOpen(false)}
+      />
+
+      <SettingsDialog
+        open={settingsOpen}
+        settings={settings}
+        onSave={async (next) => {
+          const updated = await window.snagmedia.updateSettings(next);
+          setSettings(updated);
+        }}
+        onClose={() => setSettingsOpen(false)}
       />
 
       <dialog
@@ -330,13 +382,6 @@ export default function App() {
       </dialog>
 
       <footer className="statusbar">
-        <div className="status-item">
-          <Cpu size={13} />
-          <span>
-            미디어 엔진:{' '}
-            {nativeInfo ? `v${nativeInfo.version} (${nativeInfo.os}/${nativeInfo.arch})` : '연결 중...'}
-          </span>
-        </div>
         <div className="status-item">
           <span>항목 {entries.length}개</span>
           <button

@@ -1,12 +1,13 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
 import { existsSync, renameSync } from 'fs';
 import { basename, dirname, extname, join } from 'path';
 import { getNativeInfo, listDirectory, sanitizeFilename } from 'snagmedia-native';
-import type { BrowserBounds, DownloadRequest } from '../shared/types';
+import type { AppSettings, BrowserBounds, DownloadRequest, ThemeMode } from '../shared/types';
 import { BrowserManager } from './browser-manager';
 import { addBookmark, listBookmarks, removeBookmark } from './bookmarks';
 import { DownloadManager } from './download-manager';
 import { registerMediaProtocolHandler, registerMediaProtocolScheme } from './media-protocol';
+import { getSettings, updateSettings } from './settings';
 import { AppUpdater } from './updater';
 import {
   convertRecordedBufferToMp3,
@@ -23,6 +24,36 @@ registerMediaProtocolScheme();
 let browserManager: BrowserManager | null = null;
 let downloadManager: DownloadManager | null = null;
 let appUpdater: AppUpdater | null = null;
+let mainWindowRef: BrowserWindow | null = null;
+
+function resolveBackgroundColor(theme: ThemeMode): string {
+  switch (theme) {
+    case 'light':
+      return '#f8f9fb';
+    case 'beige-warm':
+      return '#f5efe6';
+    case 'dark-gold':
+      return '#121210';
+    case 'system':
+      return nativeTheme.shouldUseDarkColors ? '#0f1117' : '#f8f9fb';
+    case 'dark':
+    default:
+      return '#0f1117';
+  }
+}
+
+function applyNativeTheme(theme: ThemeMode): void {
+  if (theme === 'light' || theme === 'beige-warm') {
+    nativeTheme.themeSource = 'light';
+  } else if (theme === 'dark' || theme === 'dark-gold') {
+    nativeTheme.themeSource = 'dark';
+  } else {
+    nativeTheme.themeSource = 'system';
+  }
+  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+    mainWindowRef.setBackgroundColor(resolveBackgroundColor(theme));
+  }
+}
 
 function resolveAppIconPath(): string | undefined {
   const candidates = [
@@ -35,6 +66,9 @@ function resolveAppIconPath(): string | undefined {
 
 function createWindow(): void {
   const iconPath = resolveAppIconPath();
+  const initialSettings = getSettings();
+  applyNativeTheme(initialSettings.theme);
+
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -43,7 +77,7 @@ function createWindow(): void {
     show: false,
     title: 'SnagMedia',
     icon: iconPath,
-    backgroundColor: '#0f1117',
+    backgroundColor: resolveBackgroundColor(initialSettings.theme),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -52,6 +86,7 @@ function createWindow(): void {
       sandbox: false
     }
   });
+  mainWindowRef = mainWindow;
 
   downloadManager = new DownloadManager(mainWindow);
   appUpdater = new AppUpdater(mainWindow);
@@ -73,6 +108,7 @@ function createWindow(): void {
   });
 
   mainWindow.on('closed', () => {
+    mainWindowRef = null;
     browserManager = null;
     downloadManager = null;
     appUpdater = null;
@@ -148,6 +184,41 @@ function registerIpcHandlers(): void {
   ipcMain.handle('bookmarks:list', () => listBookmarks());
   ipcMain.handle('bookmarks:add', (_e, title: string, url: string) => addBookmark(title, url));
   ipcMain.handle('bookmarks:remove', (_e, idOrUrl: string) => removeBookmark(idOrUrl));
+
+  ipcMain.handle('settings:get', () => getSettings());
+  ipcMain.handle('settings:update', (_e, partial: Partial<AppSettings>) => {
+    const next = updateSettings(partial);
+    applyNativeTheme(next.theme);
+    if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+      mainWindowRef.webContents.send('settings:updated', next);
+    }
+    return next;
+  });
+
+  ipcMain.handle('browser:show-capture-menu', (_e, tabId: string) => {
+    if (!mainWindowRef || mainWindowRef.isDestroyed()) return;
+    const menu = Menu.buildFromTemplate([
+      {
+        label: '전체 페이지 캡쳐 (스크롤)',
+        click: () => {
+          browserManager?.captureFullPage(tabId).catch(() => {});
+        }
+      },
+      {
+        label: '영역 선택 캡쳐 (드래그)',
+        click: () => {
+          browserManager?.startAreaCapture(tabId).catch(() => {});
+        }
+      }
+    ]);
+    menu.popup({ window: mainWindowRef });
+  });
+  ipcMain.handle('browser:capture-full-page', (_e, tabId: string) =>
+    browserManager ? browserManager.captureFullPage(tabId) : null
+  );
+  ipcMain.handle('browser:start-area-capture', (_e, tabId: string) =>
+    browserManager?.startAreaCapture(tabId)
+  );
 
   ipcMain.handle('browser:create-tab', (_e, url?: string) => browserManager?.createTab(url) ?? []);
   ipcMain.handle('browser:close-tab', (_e, tabId: string) => browserManager?.closeTab(tabId) ?? []);
