@@ -15,6 +15,23 @@ const REPO_CANDIDATES: Array<{ owner: string; repo: string }> = [
 
 async function fetchLatestRelease(): Promise<GithubReleaseResponse> {
   let lastErr: unknown;
+  try {
+    const releases = await fetchJson<GithubReleaseResponse[]>(
+      'https://api.github.com/repos/toolsinbox/toolsinbox.github.io/releases?per_page=10'
+    );
+    const matched = releases.find(
+      (r) => typeof r.tag_name === 'string' && r.tag_name.startsWith('snagmedia-v')
+    );
+    if (matched) {
+      return {
+        ...matched,
+        tag_name: matched.tag_name.replace(/^snagmedia-/, '')
+      };
+    }
+  } catch (err) {
+    lastErr = err;
+  }
+
   for (const target of REPO_CANDIDATES) {
     try {
       return await fetchJson<GithubReleaseResponse>(
