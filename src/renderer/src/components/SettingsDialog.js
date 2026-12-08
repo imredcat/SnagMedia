@@ -1,54 +1,27 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useEffect, useRef, useState } from 'react';
 import { Settings, X } from 'lucide-react';
-const THEME_OPTIONS = [
-    {
-        id: 'light',
-        name: '밝은 테마',
-        desc: '깔끔한 라이트 모드',
-        bg: '#f6f7f9',
-        accent: '#2563eb'
-    },
-    {
-        id: 'dark',
-        name: '어두운 테마',
-        desc: '기본 다크 모드',
-        bg: '#0f1117',
-        accent: '#4f8cff'
-    },
-    {
-        id: 'beige-warm',
-        name: '베이지웜 테마',
-        desc: '눈이 편안한 웜 베이지',
-        bg: '#f5efe6',
-        accent: '#b45309'
-    },
-    {
-        id: 'dark-gold',
-        name: '다크 골드 테마',
-        desc: 'ToolsInbox 다크 + 골드',
-        bg: '#121210',
-        accent: '#c9a227'
-    },
-    {
-        id: 'system',
-        name: '시스템 테마',
-        desc: 'OS 설정에 따라 자동 전환',
-        bg: 'linear-gradient(135deg, #f6f7f9 50%, #0f1117 50%)',
-        accent: '#4f8cff'
-    }
+const THEME_META = [
+    { id: 'light', bg: '#f6f7f9', accent: '#2563eb' },
+    { id: 'dark', bg: '#0f1117', accent: '#4f8cff' },
+    { id: 'beige-warm', bg: '#f5efe6', accent: '#b45309' },
+    { id: 'dark-gold', bg: '#121210', accent: '#c9a227' },
+    { id: 'system', bg: 'linear-gradient(135deg, #f6f7f9 50%, #0f1117 50%)', accent: '#4f8cff' }
 ];
-export default function SettingsDialog({ open, settings, onSave, onClose }) {
+const LANGUAGE_OPTIONS = ['system', 'ko', 'en', 'ja', 'es'];
+export default function SettingsDialog({ open, settings, t, onSave, onClose }) {
     const dialogRef = useRef(null);
     const [startPage, setStartPage] = useState(settings.startPage);
     const [theme, setTheme] = useState(settings.theme);
+    const [language, setLanguage] = useState(settings.language ?? 'system');
     const [saving, setSaving] = useState(false);
     useEffect(() => {
         if (open) {
             setStartPage(settings.startPage);
             setTheme(settings.theme);
+            setLanguage(settings.language ?? 'system');
         }
-    }, [open, settings.startPage, settings.theme]);
+    }, [open, settings.startPage, settings.theme, settings.language]);
     useEffect(() => {
         const dialog = dialogRef.current;
         if (!dialog)
@@ -61,7 +34,6 @@ export default function SettingsDialog({ open, settings, onSave, onClose }) {
             dialog.close();
         }
     }, [open]);
-    // Fallback light-dismiss for runtimes without native <dialog closedby="any">
     useEffect(() => {
         const dialog = dialogRef.current;
         if (!dialog || 'closedBy' in HTMLDialogElement.prototype)
@@ -93,7 +65,8 @@ export default function SettingsDialog({ open, settings, onSave, onClose }) {
         try {
             await onSave({
                 startPage: startPage.trim() || 'https://www.google.com',
-                theme
+                theme,
+                language
             });
             onClose();
         }
@@ -104,8 +77,9 @@ export default function SettingsDialog({ open, settings, onSave, onClose }) {
     return (_jsx("dialog", { ref: dialogRef, className: "settings-dialog", "aria-labelledby": "settings-dialog-title", ...{ closedby: 'any' }, onCancel: (e) => {
             e.preventDefault();
             onClose();
-        }, children: _jsxs("form", { className: "settings-dialog-box", onSubmit: handleSubmit, children: [_jsxs("header", { className: "settings-dialog-header", children: [_jsxs("h1", { id: "settings-dialog-title", className: "settings-dialog-title", children: [_jsx(Settings, { size: 16, "aria-hidden": "true" }), _jsx("span", { children: "\uC124\uC815" })] }), _jsx("button", { type: "button", className: "icon-btn", onClick: onClose, "aria-label": "\uC124\uC815 \uCC3D \uB2EB\uAE30", children: _jsx(X, { size: 14, "aria-hidden": "true" }) })] }), _jsxs("div", { className: "settings-dialog-body", children: [_jsxs("div", { className: "settings-field", children: [_jsx("label", { htmlFor: "settings-start-page", className: "settings-label", children: "\uC2DC\uC791 \uD398\uC774\uC9C0" }), _jsx("input", { id: "settings-start-page", type: "text", className: "settings-input", value: startPage, onChange: (e) => setStartPage(e.target.value), placeholder: "https://www.google.com" }), _jsx("span", { className: "settings-hint", children: "\uC571 \uC2E4\uD589 \uC2DC \uB610\uB294 \uC0C8 \uD0ED\uC744 \uC5F4 \uB54C \uC6F9 \uBE0C\uB77C\uC6B0\uC800\uC5D0 \uD45C\uC2DC\uB418\uB294 URL\uC785\uB2C8\uB2E4." })] }), _jsxs("div", { className: "settings-field", children: [_jsx("span", { className: "settings-label", children: "\uD14C\uB9C8" }), _jsx("div", { className: "settings-theme-grid", role: "radiogroup", "aria-label": "\uD14C\uB9C8 \uC120\uD0DD", children: THEME_OPTIONS.map((opt) => {
+        }, children: _jsxs("form", { className: "settings-dialog-box", onSubmit: handleSubmit, children: [_jsxs("header", { className: "settings-dialog-header", children: [_jsxs("h1", { id: "settings-dialog-title", className: "settings-dialog-title", children: [_jsx(Settings, { size: 16, "aria-hidden": "true" }), _jsx("span", { children: t.settings.title })] }), _jsx("button", { type: "button", className: "icon-btn", onClick: onClose, "aria-label": t.settings.cancel, children: _jsx(X, { size: 14, "aria-hidden": "true" }) })] }), _jsxs("div", { className: "settings-dialog-body", children: [_jsxs("div", { className: "settings-field", children: [_jsx("label", { htmlFor: "settings-start-page", className: "settings-label", children: t.settings.startPage }), _jsx("input", { id: "settings-start-page", type: "text", className: "settings-input", value: startPage, onChange: (e) => setStartPage(e.target.value), placeholder: "https://www.google.com" }), _jsx("span", { className: "settings-hint", children: t.settings.startPageHint })] }), _jsxs("div", { className: "settings-field", children: [_jsx("label", { htmlFor: "settings-language", className: "settings-label", children: t.settings.language }), _jsx("select", { id: "settings-language", className: "settings-input", value: language, onChange: (e) => setLanguage(e.target.value), children: LANGUAGE_OPTIONS.map((lang) => (_jsx("option", { value: lang, children: t.settings.languages[lang] }, lang))) }), _jsx("span", { className: "settings-hint", children: t.settings.languageHint })] }), _jsxs("div", { className: "settings-field", children: [_jsx("span", { className: "settings-label", children: t.settings.theme }), _jsx("div", { className: "settings-theme-grid", role: "radiogroup", "aria-label": t.settings.theme, children: THEME_META.map((opt) => {
                                         const selected = theme === opt.id;
-                                        return (_jsxs("button", { type: "button", role: "radio", "aria-checked": selected, className: `settings-theme-card ${selected ? 'active' : ''}`, onClick: () => setTheme(opt.id), children: [_jsx("span", { className: "settings-theme-swatch", style: { background: opt.bg }, "aria-hidden": "true", children: _jsx("span", { className: "settings-theme-swatch-accent", style: { background: opt.accent } }) }), _jsxs("span", { className: "settings-theme-info", children: [_jsx("span", { className: "settings-theme-name", children: opt.name }), _jsx("span", { className: "settings-theme-desc", children: opt.desc })] })] }, opt.id));
-                                    }) })] })] }), _jsxs("footer", { className: "settings-dialog-footer", children: [_jsx("button", { type: "button", className: "text-btn", onClick: onClose, children: "\uCDE8\uC18C" }), _jsx("button", { type: "submit", className: "text-btn settings-save-btn", disabled: saving, children: saving ? '저장 중...' : '저장' })] })] }) }));
+                                        const copy = t.settings.themes[opt.id];
+                                        return (_jsxs("button", { type: "button", role: "radio", "aria-checked": selected, className: `settings-theme-card ${selected ? 'active' : ''}`, onClick: () => setTheme(opt.id), children: [_jsx("span", { className: "settings-theme-swatch", style: { background: opt.bg }, "aria-hidden": "true", children: _jsx("span", { className: "settings-theme-swatch-accent", style: { background: opt.accent } }) }), _jsxs("span", { className: "settings-theme-info", children: [_jsx("span", { className: "settings-theme-name", children: copy.name }), _jsx("span", { className: "settings-theme-desc", children: copy.desc })] })] }, opt.id));
+                                    }) })] })] }), _jsxs("footer", { className: "settings-dialog-footer", children: [_jsx("button", { type: "button", className: "text-btn", onClick: onClose, children: t.settings.cancel }), _jsx("button", { type: "submit", className: "text-btn settings-save-btn", disabled: saving, children: saving ? t.settings.saving : t.settings.save })] })] }) }));
 }

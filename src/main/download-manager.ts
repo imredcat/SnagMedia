@@ -1,6 +1,7 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, shell } from 'electron';
 import { randomUUID } from 'crypto';
-import { basename } from 'path';
+import { existsSync } from 'fs';
+import { basename, join } from 'path';
 import { cancelDownload as cancelRustDownload, downloadFile, sanitizeFilename } from 'snagmedia-native';
 import type { DownloadEngineType, DownloadRequest, DownloadTask } from '../shared/types';
 import { runYtdlpDownload } from './ytdlp-runner';
@@ -38,7 +39,7 @@ export class DownloadManager {
     return this.listTasks();
   }
 
-  removeTasks(taskIds: string[]): DownloadTask[] {
+  async removeTasks(taskIds: string[], deleteFiles?: boolean): Promise<DownloadTask[]> {
     for (const taskId of taskIds) {
       const task = this.tasks.get(taskId);
       if (!task) continue;
@@ -49,6 +50,13 @@ export class DownloadManager {
           this.ytdlpCancelers.get(taskId)?.();
           this.ytdlpCancelers.delete(taskId);
         }
+      } else if (
+        deleteFiles &&
+        task.status === 'completed' &&
+        task.filePath &&
+        existsSync(task.filePath)
+      ) {
+        await shell.trashItem(task.filePath).catch(() => {});
       }
       this.tasks.delete(taskId);
     }
@@ -78,7 +86,7 @@ export class DownloadManager {
       totalBytes: 0,
       speedBps: 0,
       progress: 0,
-      filePath: '',
+      filePath: join(destDir, filename),
       createdAt: Date.now()
     };
 

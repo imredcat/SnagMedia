@@ -84,10 +84,12 @@ export interface BookmarkItem {
 }
 
 export type ThemeMode = 'light' | 'dark' | 'beige-warm' | 'dark-gold' | 'system';
+export type LanguageMode = 'system' | 'ko' | 'en' | 'ja' | 'es';
 
 export interface AppSettings {
   startPage: string;
   theme: ThemeMode;
+  language: LanguageMode;
 }
 
 export interface CaptureResult {
@@ -141,7 +143,10 @@ export interface SnagMediaAPI {
   onSettingsUpdated: (callback: (settings: AppSettings) => void) => () => void;
 
   // Screen Capture
-  showCaptureMenu: (tabId: string) => Promise<void>;
+  showCaptureMenu: (
+    tabId: string,
+    labels?: { fullPage: string; area: string }
+  ) => Promise<void>;
   captureFullPage: (tabId: string) => Promise<CaptureResult | null>;
   startAreaCapture: (tabId: string) => Promise<void>;
   onCaptureCompleted: (callback: (result: CaptureResult) => void) => () => void;
@@ -197,7 +202,7 @@ export interface SnagMediaAPI {
   cancelDownload: (taskId: string) => Promise<void>;
   listDownloads: () => Promise<DownloadTask[]>;
   clearCompletedDownloads: () => Promise<DownloadTask[]>;
-  removeDownloads: (taskIds: string[]) => Promise<DownloadTask[]>;
+  removeDownloads: (taskIds: string[], deleteFiles?: boolean) => Promise<DownloadTask[]>;
   showItemInFolder: (filePath: string) => Promise<void>;
 
   onTabsUpdated: (

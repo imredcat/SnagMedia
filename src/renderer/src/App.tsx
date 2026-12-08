@@ -8,6 +8,7 @@ import ExplorerPane from './components/ExplorerPane';
 import HelpDialog from './components/HelpDialog';
 import QuickMediaDialog from './components/QuickMediaDialog';
 import SettingsDialog from './components/SettingsDialog';
+import { MESSAGES, resolveLocale } from './i18n';
 
 type ActiveTab = 'browser' | 'downloads' | 'explorer' | 'editor';
 
@@ -36,8 +37,11 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<AppSettings>({
     startPage: 'https://www.google.com',
-    theme: 'dark'
+    theme: 'dark',
+    language: 'system'
   });
+  const locale = resolveLocale(settings.language ?? 'system');
+  const t = MESSAGES[locale];
   const [error, setError] = useState<string | null>(null);
   const updateDialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -145,7 +149,7 @@ export default function App() {
     const title =
       titleOverride ||
       (filePath ? filePath.split(/[/\\]/).pop() || filePath : null) ||
-      (kind === 'image' ? '새 이미지' : '새 오디오/비디오');
+      (kind === 'image' ? t.editor.newImage : t.editor.newAudio);
     setEditorTabs((prev) => [...prev, { id, kind, filePath, title }]);
     setActiveEditorTabId(id);
     setActiveTab('editor');
@@ -170,8 +174,8 @@ export default function App() {
         const title = nextPath
           ? nextPath.split(/[/\\]/).pop() || nextPath
           : tab.kind === 'image'
-            ? '새 이미지'
-            : '새 오디오/비디오';
+            ? t.editor.newImage
+            : t.editor.newAudio;
         return { ...tab, filePath: nextPath, title };
       })
     );
@@ -218,14 +222,14 @@ export default function App() {
             onClick={() => setActiveTab('browser')}
           >
             <Globe size={15} />
-            <span>웹 브라우저</span>
+            <span>{t.app.tabBrowser}</span>
           </button>
           <button
             className={activeTab === 'downloads' ? 'active' : ''}
             onClick={() => setActiveTab('downloads')}
           >
             <Download size={15} />
-            <span>다운로드{activeDownloadCount > 0 ? ` (${activeDownloadCount})` : ''}</span>
+            <span>{t.app.tabDownloads}{activeDownloadCount > 0 ? ` (${activeDownloadCount})` : ''}</span>
           </button>
           <button
             className={activeTab === 'explorer' ? 'active' : ''}
@@ -235,14 +239,14 @@ export default function App() {
             }}
           >
             <FolderOpen size={15} />
-            <span>파일 탐색기</span>
+            <span>{t.app.tabExplorer}</span>
           </button>
           <button
             className={activeTab === 'editor' ? 'active' : ''}
             onClick={() => setActiveTab('editor')}
           >
             <SlidersHorizontal size={15} />
-            <span>편집기</span>
+            <span>{t.app.tabEditor}</span>
           </button>
         </nav>
 
@@ -251,21 +255,19 @@ export default function App() {
             type="button"
             className="help-trigger-btn"
             onClick={() => setSettingsOpen(true)}
-            title="SnagMedia 설정"
-            aria-label="설정 열기"
+            aria-label={t.app.settings}
           >
             <Settings size={14} aria-hidden="true" />
-            <span>설정</span>
+            <span>{t.app.settings}</span>
           </button>
           <button
             type="button"
             className="help-trigger-btn"
             onClick={() => setHelpOpen(true)}
-            title="SnagMedia 사용 도움말"
-            aria-label="도움말 열기"
+            aria-label={t.app.help}
           >
             <HelpCircle size={14} aria-hidden="true" />
-            <span>도움말</span>
+            <span>{t.app.help}</span>
           </button>
         </div>
       </header>
@@ -281,6 +283,7 @@ export default function App() {
               !settingsOpen
             }
             downloads={downloads}
+            t={t}
             onPlayDownloaded={handlePlayDownloaded}
             onRecordingSaved={(savedPath) => openEditorTab('audio', savedPath)}
             onCaptureSaved={(savedPath) => openEditorTab('image', savedPath)}
@@ -290,6 +293,7 @@ export default function App() {
         {activeTab === 'downloads' && (
           <DownloadsPane
             tasks={downloads}
+            t={t}
             onPlayDownloaded={handlePlayDownloaded}
             onEditDownloaded={handleEditDownloaded}
             onTasksChanged={setDownloads}
@@ -301,6 +305,7 @@ export default function App() {
             currentDir={currentDir}
             entries={entries}
             error={error}
+            t={t}
             onNavigateDir={loadDirectory}
             onOpenMedia={handleOpenMedia}
             onEditMedia={(entry) => handleEditFile(entry.path, entry.name, entry.mediaType)}
@@ -311,6 +316,7 @@ export default function App() {
           <EditorPane
             tabs={editorTabs}
             activeTabId={activeEditorTabId}
+            t={t}
             onSelectTab={setActiveEditorTabId}
             onCloseTab={handleCloseEditorTab}
             onAddTab={(kind) => openEditorTab(kind, null)}
@@ -321,6 +327,7 @@ export default function App() {
 
       <QuickMediaDialog
         item={previewItem}
+        t={t}
         onClose={() => setPreviewItem(null)}
         onOpenInEditor={(item) => handleEditFile(item.path, item.name, item.mediaType)}
       />
@@ -328,12 +335,15 @@ export default function App() {
       <HelpDialog
         open={helpOpen}
         version={updateState?.currentVersion}
+        locale={locale}
+        t={t}
         onClose={() => setHelpOpen(false)}
       />
 
       <SettingsDialog
         open={settingsOpen}
         settings={settings}
+        t={t}
         onSave={async (next) => {
           const updated = await window.snagmedia.updateSettings(next);
           setSettings(updated);
@@ -358,7 +368,7 @@ export default function App() {
             <header className="update-dialog-header">
               <h1 id="update-dialog-title" className="update-dialog-title">
                 <ArrowDownToLine size={16} aria-hidden="true" />
-                <span>새 업데이트 v{updateState.latestVersion}</span>
+                <span>{t.app.newUpdate(updateState.latestVersion ?? '')}</span>
               </h1>
               {updateState.status !== 'downloading' && updateState.status !== 'installing' && (
                 <button
@@ -378,10 +388,9 @@ export default function App() {
               </p>
 
               <div className="update-notes-box">
-                <h2>업데이트 내역</h2>
+                <h2>{t.app.updateNotesTitle}</h2>
                 <pre className="update-notes-text">
-                  {updateState.releaseNotes?.trim() ||
-                    '최신 기능 개선 및 안정성 업데이트가 포함되어 있습니다.'}
+                  {updateState.releaseNotes?.trim() || t.app.updateNotesFallback}
                 </pre>
               </div>
 
@@ -395,8 +404,8 @@ export default function App() {
                   </div>
                   <p className="update-progress-label">
                     {updateState.status === 'installing'
-                      ? '설치 및 앱 재시작 중...'
-                      : `다운로드 중... ${updateState.progress ?? 0}%`}
+                      ? t.app.updateInstalling
+                      : t.app.updateDownloading(updateState.progress ?? 0)}
                   </p>
                 </div>
               )}
@@ -413,7 +422,7 @@ export default function App() {
                   className="text-btn"
                   onClick={() => setUpdateDismissed(true)}
                 >
-                  나중에
+                  {t.app.later}
                 </button>
               )}
               <button
@@ -426,10 +435,10 @@ export default function App() {
                 <ArrowDownToLine size={14} aria-hidden="true" />
                 <span>
                   {updateState.status === 'downloading'
-                    ? `다운로드 중 (${updateState.progress ?? 0}%)`
+                    ? t.app.downloadingBtn(updateState.progress ?? 0)
                     : updateState.status === 'installing'
-                      ? '설치 중...'
-                      : '지금 다운로드 및 설치'}
+                      ? t.app.installingBtn
+                      : t.app.installNow}
                 </span>
               </button>
             </footer>
@@ -439,7 +448,7 @@ export default function App() {
 
       <footer className="statusbar">
         <div className="status-item">
-          <span>항목 {entries.length}개</span>
+          <span>{t.app.itemsCount(entries.length)}</span>
           <button
             type="button"
             className="status-update-btn"
@@ -449,7 +458,6 @@ export default function App() {
               updateState?.status === 'installing'
             }
             onClick={() => window.snagmedia.checkForUpdates(false)}
-            title="최신 버전 업데이트 확인"
           >
             <RefreshCw
               size={11}
@@ -458,12 +466,12 @@ export default function App() {
             />
             <span>
               {updateState?.status === 'checking'
-                ? '확인 중...'
+                ? t.app.updateChecking
                 : updateState?.status === 'up-to-date'
-                  ? `최신 버전 (v${updateState.currentVersion})`
+                  ? t.app.updateUpToDate(updateState.currentVersion)
                   : updateState?.status === 'error'
-                    ? '업데이트 확인 실패'
-                    : `v${updateState?.currentVersion ?? '0.1.0'} · 업데이트 확인`}
+                    ? t.app.updateError
+                    : t.app.updateCheck(updateState?.currentVersion ?? '0.1.0')}
             </span>
           </button>
         </div>

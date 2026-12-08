@@ -12,6 +12,7 @@ import {
   XCircle
 } from 'lucide-react';
 import type { DownloadTask } from '@shared/types';
+import type { AppMessages } from '../i18n';
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -54,11 +55,13 @@ function isEditableDownload(task: DownloadTask): boolean {
 
 export default function DownloadsPane({
   tasks,
+  t,
   onPlayDownloaded,
   onEditDownloaded,
   onTasksChanged
 }: {
   tasks: DownloadTask[];
+  t: AppMessages;
   onPlayDownloaded: (task: DownloadTask) => void;
   onEditDownloaded: (task: DownloadTask) => void;
   onTasksChanged: (nextTasks: DownloadTask[]) => void;
@@ -66,9 +69,10 @@ export default function DownloadsPane({
   const [directUrl, setDirectUrl] = useState('');
   const [audioOnly, setAudioOnly] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [deleteWithFile, setDeleteWithFile] = useState(false);
 
   const validSelectedIds = useMemo(() => {
-    const taskIdSet = new Set(tasks.map((t) => t.id));
+    const taskIdSet = new Set(tasks.map((task) => task.id));
     return Array.from(selectedIds).filter((id) => taskIdSet.has(id));
   }, [selectedIds, tasks]);
 
@@ -87,19 +91,19 @@ export default function DownloadsPane({
     if (allSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(tasks.map((t) => t.id)));
+      setSelectedIds(new Set(tasks.map((task) => task.id)));
     }
   };
 
   const handleRemoveSelected = async () => {
     if (validSelectedIds.length === 0) return;
-    const next = await window.snagmedia.removeDownloads(validSelectedIds);
+    const next = await window.snagmedia.removeDownloads(validSelectedIds, deleteWithFile);
     setSelectedIds(new Set());
     onTasksChanged(next);
   };
 
   const handleRemoveOne = async (id: string) => {
-    const next = await window.snagmedia.removeDownloads([id]);
+    const next = await window.snagmedia.removeDownloads([id], deleteWithFile);
     setSelectedIds((prev) => {
       const copy = new Set(prev);
       copy.delete(id);
@@ -108,8 +112,10 @@ export default function DownloadsPane({
     onTasksChanged(next);
   };
 
-  const handleClearCompleted = async () => {
-    const next = await window.snagmedia.clearCompletedDownloads();
+  const handleDeleteAll = async () => {
+    if (tasks.length === 0) return;
+    const allIds = tasks.map((task) => task.id);
+    const next = await window.snagmedia.removeDownloads(allIds, deleteWithFile);
     setSelectedIds(new Set());
     onTasksChanged(next);
   };
@@ -134,72 +140,81 @@ export default function DownloadsPane({
           <input
             type="text"
             className="url-input downloads-url-input"
-            aria-label="다운로드할 미디어 또는 웹페이지 URL"
+            aria-label={t.downloads.urlPlaceholder}
             value={directUrl}
             onChange={(e) => setDirectUrl(e.target.value)}
-            placeholder="YouTube, SNS 또는 미디어 URL을 붙여넣어 바로 다운로드..."
+            placeholder={t.downloads.urlPlaceholder}
           />
         </form>
-        <div className="download-format-toggle" role="group" aria-label="다운로드 형식 선택">
+        <div className="download-format-toggle" role="group">
           <button
             type="button"
             className={`text-btn ${!audioOnly ? 'text-btn-active' : ''}`}
             onClick={() => setAudioOnly(false)}
             aria-pressed={!audioOnly}
-            title="비디오(MP4)로 다운로드"
           >
             <Film size={14} aria-hidden="true" />
-            <span>비디오 (MP4)</span>
+            <span>{t.downloads.videoMp4}</span>
           </button>
           <button
             type="button"
             className={`text-btn ${audioOnly ? 'text-btn-active' : ''}`}
             onClick={() => setAudioOnly(true)}
             aria-pressed={audioOnly}
-            title="영상에서 MP3 음원만 추출하여 다운로드"
           >
             <Music size={14} aria-hidden="true" />
-            <span>음원만 (MP3)</span>
+            <span>{t.downloads.audioMp3}</span>
           </button>
         </div>
         <button
+          type="button"
           className="text-btn"
           disabled={!directUrl.trim()}
           onClick={handleDirectDownload}
         >
           <Download size={14} />
-          <span>다운로드</span>
+          <span>{t.downloads.download}</span>
         </button>
         {tasks.length > 0 && (
-          <button
-            type="button"
-            className="text-btn"
-            onClick={toggleSelectAll}
-            title={allSelected ? '전체 선택 해제' : '전체 선택'}
-          >
-            {allSelected ? <CheckSquare size={14} /> : <Square size={14} />}
-            <span>{allSelected ? '선택 해제' : '전체 선택'}</span>
-          </button>
+          <>
+            <label className="download-with-file-check">
+              <input
+                type="checkbox"
+                checked={deleteWithFile}
+                onChange={(e) => setDeleteWithFile(e.target.checked)}
+              />
+              <span>{t.downloads.deleteWithFile}</span>
+            </label>
+            <button
+              type="button"
+              className="text-btn"
+              onClick={toggleSelectAll}
+            >
+              {allSelected ? <CheckSquare size={14} /> : <Square size={14} />}
+              <span>{allSelected ? t.downloads.deselectAll : t.downloads.selectAll}</span>
+            </button>
+          </>
         )}
         {validSelectedIds.length > 0 && (
           <button
             type="button"
             className="text-btn download-delete-selected-btn"
             onClick={handleRemoveSelected}
-            title="선택한 다운로드 항목 삭제"
           >
             <Trash2 size={14} />
-            <span>선택 삭제 ({validSelectedIds.length})</span>
+            <span>{t.downloads.deleteSelected(validSelectedIds.length)}</span>
           </button>
         )}
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={handleClearCompleted}
-          title="완료/취소 항목 정리"
-        >
-          <Trash2 size={14} />
-        </button>
+        {tasks.length > 0 && (
+          <button
+            type="button"
+            className="text-btn download-delete-selected-btn"
+            onClick={handleDeleteAll}
+          >
+            <Trash2 size={14} />
+            <span>{t.downloads.deleteAll}</span>
+          </button>
+        )}
       </div>
 
       <div className="downloads-list">
@@ -216,27 +231,20 @@ export default function DownloadsPane({
                   className="download-select-checkbox"
                   checked={isSelected}
                   onChange={() => toggleSelect(task.id)}
-                  aria-label={`${task.filename} 선택`}
+                  aria-label={task.filename}
                 />
-                <span
-                  className={`badge badge-engine-${task.engine}`}
-                  title={
-                    task.engine === 'rust'
-                      ? '일반 파일 직접 다운로드'
-                      : '영상·음원 스트림 추출 다운로드'
-                  }
-                >
-                  {task.engine === 'rust' ? '직접 받기' : '스트림 추출'}
+                <span className={`badge badge-engine-${task.engine}`}>
+                  {task.engine === 'rust' ? t.downloads.directEngine : t.downloads.streamEngine}
                 </span>
                 <span className="download-filename" title={task.filePath || task.url}>
                   {task.filename}
                 </span>
                 <span className={`download-status status-${task.status}`}>
-                  {task.status === 'downloading' && `${task.progress}%`}
-                  {task.status === 'completed' && '완료'}
-                  {task.status === 'canceled' && '취소됨'}
-                  {task.status === 'error' && '오류'}
-                  {task.status === 'queued' && '대기 중'}
+                  {task.status === 'downloading' && t.downloads.statusDownloading(task.progress)}
+                  {task.status === 'completed' && t.downloads.statusCompleted}
+                  {task.status === 'canceled' && t.downloads.statusCanceled}
+                  {task.status === 'error' && t.downloads.statusError}
+                  {task.status === 'queued' && t.downloads.statusQueued}
                 </span>
               </div>
 
@@ -246,6 +254,12 @@ export default function DownloadsPane({
                   style={{ width: `${task.progress}%` }}
                 />
               </div>
+
+              {task.filePath && (
+                <div className="download-path" title={task.filePath}>
+                  <span>{t.downloads.savePath}:</span> {task.filePath}
+                </div>
+              )}
 
               <div className="download-card-bottom">
                 <div className="download-meta">
@@ -262,12 +276,12 @@ export default function DownloadsPane({
                 <div className="download-actions">
                   {task.status === 'downloading' && (
                     <button
+                      type="button"
                       className="mini-btn"
                       onClick={() => window.snagmedia.cancelDownload(task.id)}
-                      title="취소"
                     >
                       <XCircle size={12} />
-                      <span>취소</span>
+                      <span>{t.downloads.cancel}</span>
                     </button>
                   )}
                   {task.status === 'completed' && task.filePath && (
@@ -276,30 +290,27 @@ export default function DownloadsPane({
                         type="button"
                         className="download-action-btn download-action-play"
                         onClick={() => onPlayDownloaded(task)}
-                        title="현재 화면에서 바로 재생 / 보기"
                       >
                         <Play size={13} aria-hidden="true" />
-                        <span>재생 / 보기</span>
+                        <span>{t.downloads.playView}</span>
                       </button>
                       {isEditableDownload(task) && (
                         <button
                           type="button"
                           className="download-action-btn"
                           onClick={() => onEditDownloaded(task)}
-                          title="편집기에서 열기"
                         >
                           <SlidersHorizontal size={13} aria-hidden="true" />
-                          <span>편집하기</span>
+                          <span>{t.downloads.edit}</span>
                         </button>
                       )}
                       <button
                         type="button"
                         className="download-action-btn"
                         onClick={() => window.snagmedia.showItemInFolder(task.filePath)}
-                        title="폴더에서 보기"
                       >
                         <FolderOpen size={13} aria-hidden="true" />
-                        <span>폴더 열기</span>
+                        <span>{t.downloads.openFolder}</span>
                       </button>
                     </>
                   )}
@@ -307,11 +318,10 @@ export default function DownloadsPane({
                     type="button"
                     className="download-action-btn download-action-delete"
                     onClick={() => handleRemoveOne(task.id)}
-                    title="목록에서 삭제"
-                    aria-label={`${task.filename} 삭제`}
+                    aria-label={`${task.filename} ${t.downloads.deleteOne}`}
                   >
                     <Trash2 size={13} aria-hidden="true" />
-                    <span>삭제</span>
+                    <span>{t.downloads.deleteOne}</span>
                   </button>
                 </div>
               </div>
@@ -320,9 +330,8 @@ export default function DownloadsPane({
         })}
 
         {tasks.length === 0 && (
-          <div className="empty-state">
-            진행 중이거나 완료된 다운로드가 없습니다.
-            <br />웹 브라우저에서 미디어를 감지하거나 상단에 URL을 입력하세요.
+          <div className="empty-state" style={{ whiteSpace: 'pre-line' }}>
+            {t.downloads.empty}
           </div>
         )}
       </div>

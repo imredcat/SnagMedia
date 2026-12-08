@@ -20,6 +20,7 @@ import {
   SlidersHorizontal
 } from 'lucide-react';
 import type { ExplorerFileEntry, QuickDirectory } from '@shared/types';
+import type { AppMessages } from '../i18n';
 
 type ExplorerFilter = 'all' | 'video' | 'audio' | 'image' | 'folder';
 type ViewMode = 'list' | 'grid';
@@ -47,11 +48,12 @@ export default function ExplorerPane(props: {
   currentDir: string;
   entries: ExplorerFileEntry[];
   error: string | null;
+  t: AppMessages;
   onNavigateDir: (dir: string) => Promise<void>;
   onOpenMedia: (entry: ExplorerFileEntry, siblings: ExplorerFileEntry[]) => void;
   onEditMedia?: (entry: ExplorerFileEntry) => void;
 }) {
-  const { currentDir, entries, error, onNavigateDir, onOpenMedia, onEditMedia } = props;
+  const { currentDir, entries, error, t, onNavigateDir, onOpenMedia, onEditMedia } = props;
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ExplorerFilter>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
@@ -211,7 +213,7 @@ export default function ExplorerPane(props: {
   return (
     <section className="explorer-layout">
       <aside className="explorer-tree-panel" style={{ width: `${treeWidth}px` }}>
-        <div className="tree-section-title">빠른 이동</div>
+        <div className="tree-section-title">{t.explorer.quickMove}</div>
         <div className="quick-dir-list">
           {quickDirs.map((dir) => (
             <button
@@ -226,7 +228,7 @@ export default function ExplorerPane(props: {
           ))}
         </div>
 
-        <div className="tree-section-title">폴더 트리</div>
+        <div className="tree-section-title">{t.explorer.folderTree}</div>
         <div className="tree-scroll">
           {homeDir && renderTreeNode(homeDir.path, homeDir.label, 0)}
         </div>
@@ -257,14 +259,14 @@ export default function ExplorerPane(props: {
 
       <div className="explorer-pane">
       <div className="explorer-toolbar">
-        <button className="icon-btn" onClick={handleGoUp} title="상위 폴더">
+        <button className="icon-btn" onClick={handleGoUp} title={t.explorer.up}>
           <ArrowUp size={14} />
         </button>
-        <button className="icon-btn" onClick={handleSelectFolder} title="폴더 선택">
+        <button className="icon-btn" onClick={handleSelectFolder} title={t.explorer.chooseFolder}>
           <FolderSearch size={14} />
         </button>
         <span className="path-pill" title={currentDir}>
-          {currentDir || '경로 불러오는 중...'}
+          {currentDir || t.explorer.loadingPath}
         </span>
         <div className="search-box">
           <Search size={13} />
@@ -272,20 +274,20 @@ export default function ExplorerPane(props: {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="파일 검색..."
+            placeholder={t.explorer.searchPlaceholder}
           />
         </div>
         <button
           className="icon-btn"
           onClick={() => setViewMode((v) => (v === 'list' ? 'grid' : 'list'))}
-          title={viewMode === 'list' ? '그리드 보기' : '리스트 보기'}
+          title={viewMode === 'list' ? t.explorer.gridView : t.explorer.listView}
         >
           {viewMode === 'list' ? <Grid size={14} /> : <List size={14} />}
         </button>
         <button
           className="icon-btn"
           onClick={() => currentDir && onNavigateDir(currentDir)}
-          title="새로고침"
+          title={t.explorer.refresh}
         >
           <RefreshCw size={14} />
         </button>
@@ -294,11 +296,11 @@ export default function ExplorerPane(props: {
       <div className="explorer-filters">
         {(
           [
-            ['all', '전체'],
-            ['video', '비디오'],
-            ['audio', '오디오'],
-            ['image', '이미지'],
-            ['folder', '폴더']
+            ['all', t.explorer.filters.all],
+            ['video', t.explorer.filters.video],
+            ['audio', t.explorer.filters.audio],
+            ['image', t.explorer.filters.image],
+            ['folder', t.explorer.filters.folder]
           ] as const
         ).map(([key, label]) => (
           <button
@@ -349,28 +351,31 @@ export default function ExplorerPane(props: {
                   <button
                     className="icon-btn-sm"
                     onClick={() => handleOpenEntry(entry)}
-                    title="열기 / 재생"
+                    title={t.explorer.openPlay}
                   >
                     <Play size={12} />
                   </button>
                 )}
-                {(entry.mediaType === 'audio' || entry.mediaType === 'video') && onEditMedia && (
-                  <button
-                    type="button"
-                    className="mini-btn"
-                    onClick={() => onEditMedia(entry)}
-                    title="오디오 편집기에서 편집하기"
-                  >
-                    <SlidersHorizontal size={12} aria-hidden="true" />
-                    <span>편집하기</span>
-                  </button>
-                )}
+                {(entry.mediaType === 'audio' ||
+                  entry.mediaType === 'video' ||
+                  entry.mediaType === 'image') &&
+                  onEditMedia && (
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => onEditMedia(entry)}
+                      title={t.explorer.edit}
+                    >
+                      <SlidersHorizontal size={12} aria-hidden="true" />
+                      <span>{t.explorer.edit}</span>
+                    </button>
+                  )}
                 {entry.mediaType === 'video' && (
                   <button
                     className="icon-btn-sm"
                     disabled={extractingPath === entry.path}
                     onClick={() => handleExtractAudio(entry)}
-                    title="동영상에서 MP3 음원 추출"
+                    title={t.explorer.extractMp3}
                   >
                     <Music size={12} className={extractingPath === entry.path ? 'spin' : ''} />
                   </button>
@@ -381,14 +386,14 @@ export default function ExplorerPane(props: {
                     setRenamingPath(entry.path);
                     setRenameValue(entry.name);
                   }}
-                  title="이름 변경"
+                  title={t.explorer.rename}
                 >
                   <Pencil size={12} />
                 </button>
                 <button
                   className="icon-btn-sm"
                   onClick={() => handleTrash(entry)}
-                  title="휴지통으로 이동"
+                  title={t.explorer.trash}
                 >
                   <Trash2 size={12} />
                 </button>
@@ -396,7 +401,7 @@ export default function ExplorerPane(props: {
             </div>
           ))}
           {filtered.length === 0 && !error && (
-            <div className="empty-state">표시할 항목이 없습니다.</div>
+            <div className="empty-state">{t.explorer.empty}</div>
           )}
         </div>
       ) : (

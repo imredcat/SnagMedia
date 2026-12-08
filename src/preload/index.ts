@@ -41,7 +41,8 @@ const api: SnagMediaAPI = {
     return () => ipcRenderer.removeListener('settings:updated', listener);
   },
 
-  showCaptureMenu: (tabId: string) => ipcRenderer.invoke('browser:show-capture-menu', tabId),
+  showCaptureMenu: (tabId: string, labels?: { fullPage: string; area: string }) =>
+    ipcRenderer.invoke('browser:show-capture-menu', tabId, labels),
   captureFullPage: (tabId: string) => ipcRenderer.invoke('browser:capture-full-page', tabId),
   startAreaCapture: (tabId: string) => ipcRenderer.invoke('browser:start-area-capture', tabId),
   onCaptureCompleted: (callback) => {
@@ -94,7 +95,8 @@ const api: SnagMediaAPI = {
   cancelDownload: (taskId: string) => ipcRenderer.invoke('download:cancel', taskId),
   listDownloads: () => ipcRenderer.invoke('download:list'),
   clearCompletedDownloads: () => ipcRenderer.invoke('download:clear-completed'),
-  removeDownloads: (taskIds: string[]) => ipcRenderer.invoke('download:remove-many', taskIds),
+  removeDownloads: (taskIds: string[], deleteFiles?: boolean) =>
+    ipcRenderer.invoke('download:remove-many', taskIds, deleteFiles),
   showItemInFolder: (filePath: string) => ipcRenderer.invoke('fs:show-item-in-folder', filePath),
 
   onTabsUpdated: (callback) => {

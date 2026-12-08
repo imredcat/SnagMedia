@@ -206,24 +206,27 @@ function registerIpcHandlers(): void {
     return next;
   });
 
-  ipcMain.handle('browser:show-capture-menu', (_e, tabId: string) => {
-    if (!mainWindowRef || mainWindowRef.isDestroyed()) return;
-    const menu = Menu.buildFromTemplate([
-      {
-        label: '전체 페이지 캡쳐 (스크롤)',
-        click: () => {
-          browserManager?.captureFullPage(tabId).catch(() => {});
+  ipcMain.handle(
+    'browser:show-capture-menu',
+    (_e, tabId: string, labels?: { fullPage: string; area: string }) => {
+      if (!mainWindowRef || mainWindowRef.isDestroyed()) return;
+      const menu = Menu.buildFromTemplate([
+        {
+          label: labels?.fullPage || '전체 페이지 캡쳐 (스크롤)',
+          click: () => {
+            browserManager?.captureFullPage(tabId).catch(() => {});
+          }
+        },
+        {
+          label: labels?.area || '영역 선택 캡쳐 (드래그)',
+          click: () => {
+            browserManager?.startAreaCapture(tabId).catch(() => {});
+          }
         }
-      },
-      {
-        label: '영역 선택 캡쳐 (드래그)',
-        click: () => {
-          browserManager?.startAreaCapture(tabId).catch(() => {});
-        }
-      }
-    ]);
-    menu.popup({ window: mainWindowRef });
-  });
+      ]);
+      menu.popup({ window: mainWindowRef });
+    }
+  );
   ipcMain.handle('browser:capture-full-page', (_e, tabId: string) =>
     browserManager ? browserManager.captureFullPage(tabId) : null
   );
@@ -339,8 +342,8 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('download:list', () => downloadManager?.listTasks() ?? []);
   ipcMain.handle('download:clear-completed', () => downloadManager?.clearCompleted() ?? []);
-  ipcMain.handle('download:remove-many', (_e, taskIds: string[]) =>
-    downloadManager?.removeTasks(taskIds) ?? []
+  ipcMain.handle('download:remove-many', async (_e, taskIds: string[], deleteFiles?: boolean) =>
+    downloadManager ? downloadManager.removeTasks(taskIds, deleteFiles) : []
   );
   ipcMain.handle('fs:show-item-in-folder', (_e, filePath: string) => {
     if (filePath) shell.showItemInFolder(filePath);

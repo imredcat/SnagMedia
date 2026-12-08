@@ -12,7 +12,6 @@ import {
   Play,
   PanelRightClose,
   PanelRightOpen,
-  MousePointerClick,
   Star,
   Bookmark,
   Disc,
@@ -28,6 +27,7 @@ import type {
   DownloadTask,
   SniffedMediaType
 } from '@shared/types';
+import type { AppMessages } from '../i18n';
 
 type MediaFilter = 'all' | 'video' | 'audio' | 'image';
 
@@ -49,12 +49,14 @@ function formatBytes(bytes: number | null): string {
 export default function BrowserPane({
   isActive,
   downloads,
+  t,
   onPlayDownloaded,
   onRecordingSaved,
   onCaptureSaved
 }: {
   isActive: boolean;
   downloads: DownloadTask[];
+  t: AppMessages;
   onPlayDownloaded: (task: DownloadTask) => void;
   onRecordingSaved?: (filePath: string) => void;
   onCaptureSaved?: (filePath: string) => void;
@@ -66,8 +68,6 @@ export default function BrowserPane({
   const [filter, setFilter] = useState<MediaFilter>('all');
   const [panelOpen, setPanelOpen] = useState(true);
   const [bookmarkSidebarOpen, setBookmarkSidebarOpen] = useState(false);
-  const [pickerActive, setPickerActive] = useState(false);
-  const [pickerNotice, setPickerNotice] = useState<string | null>(null);
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [startedId, setStartedId] = useState<string | null>(null);
@@ -123,16 +123,6 @@ export default function BrowserPane({
       });
     });
 
-    const unsubPicker = window.snagmedia.onPickerStateChanged(({ active, pickedCount }) => {
-      setPickerActive(active);
-      if (!active && typeof pickedCount === 'number') {
-        setPickerNotice(
-          pickedCount > 0 ? `${pickedCount}개 미디어 다운로드 시작` : '미디어 없음'
-        );
-        setTimeout(() => setPickerNotice(null), 2500);
-      }
-    });
-
     const unsubCaptureState = window.snagmedia.onCaptureStateChanged(({ mode, error }) => {
       setCaptureMode(mode);
       if (error) {
@@ -142,7 +132,7 @@ export default function BrowserPane({
     });
 
     const unsubCaptureDone = window.snagmedia.onCaptureCompleted(({ filePath, filename }) => {
-      setCaptureNotice(`저장됨: ${filename}`);
+      setCaptureNotice(t.browser.captureSaved(filename));
       setTimeout(() => setCaptureNotice(null), 3000);
       onCaptureSavedRef.current?.(filePath);
     });
@@ -150,7 +140,6 @@ export default function BrowserPane({
     return () => {
       unsubTabs();
       unsubMedia();
-      unsubPicker();
       unsubCaptureState();
       unsubCaptureDone();
     };
@@ -560,7 +549,7 @@ export default function BrowserPane({
                 >
                   <span className="browser-tab-indicator" aria-hidden="true" />
                   <span className="browser-tab-title">
-                    {tab.isLoading ? '로딩 중...' : tab.title || '새 탭'}
+                    {tab.isLoading ? t.browser.loading : tab.title || t.browser.newTab}
                   </span>
                 </button>
                 <button
@@ -638,10 +627,10 @@ export default function BrowserPane({
             <input
               type="text"
               className="url-input"
-              aria-label="주소 또는 검색어 입력"
+              aria-label={t.browser.urlPlaceholder}
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
-              placeholder="URL을 입력하거나 검색어를 입력하세요..."
+              placeholder={t.browser.urlPlaceholder}
             />
             <button
               type="button"
@@ -649,8 +638,8 @@ export default function BrowserPane({
               disabled={!activeTab?.url}
               onClick={handleToggleBookmark}
               aria-pressed={isBookmarked}
-              aria-label={isBookmarked ? '즐겨찾기 해제' : '현재 페이지 즐겨찾기 추가'}
-              title={isBookmarked ? '즐겨찾기 해제' : '현재 페이지 즐겨찾기 추가'}
+              aria-label={isBookmarked ? t.browser.bookmarkRemove : t.browser.bookmarkAdd}
+              title={isBookmarked ? t.browser.bookmarkRemove : t.browser.bookmarkAdd}
             >
               <Star size={14} fill={isBookmarked ? '#facc15' : 'none'} aria-hidden="true" />
             </button>
@@ -662,20 +651,18 @@ export default function BrowserPane({
           className="text-btn"
           disabled={!activeTabId || !urlInput.trim()}
           onClick={() => activeTabId && urlInput.trim() && window.snagmedia.navigateTab(activeTabId, urlInput)}
-          title="입력한 주소로 이동"
         >
           <CornerDownLeft size={13} aria-hidden="true" />
-          <span>이동</span>
+          <span>{t.browser.go}</span>
         </button>
         <button
           type="button"
           className="text-btn"
           disabled={!activeTabId}
           onClick={handlePasteAndGo}
-          title="클립보드의 URL을 붙여넣고 바로 이동"
         >
           <ClipboardPaste size={13} aria-hidden="true" />
-          <span>붙여넣기 이동</span>
+          <span>{t.browser.pasteGo}</span>
         </button>
 
         <div className="nav-actions">
@@ -701,58 +688,51 @@ export default function BrowserPane({
             <span>
               {recordNotice ??
                 (recordMode === 'recording'
-                  ? `녹음 중 ${formatDuration(recordSeconds)}`
+                  ? t.browser.recordActive(formatDuration(recordSeconds))
                   : recordMode === 'armed'
-                    ? '소리 대기 중'
+                    ? t.browser.recordArmed
                     : recordMode === 'saving'
-                      ? 'MP3 저장 중...'
-                      : '자동 녹음')}
+                      ? t.browser.recordSaving
+                      : t.browser.autoRecord)}
             </span>
-          </button>
-          <button
-            type="button"
-            className={`text-btn ${pickerActive ? 'text-btn-active' : ''}`}
-            disabled={!activeTabId}
-            onClick={() => activeTabId && window.snagmedia.setElementPicker(activeTabId, !pickerActive)}
-            title="웹페이지 영역을 마우스로 선택해 이미지/동영상/음원 추출 (ESC 취소)"
-          >
-            <MousePointerClick size={14} />
-            <span>{pickerNotice ?? (pickerActive ? '선택 중 (ESC)' : '지정 추출')}</span>
           </button>
           <button
             className="text-btn"
             disabled={!activeTab?.url}
             onClick={handleDownloadCurrentPage}
-            title="현재 페이지에서 영상·오디오 추출 다운로드"
           >
             <Download size={14} />
-            <span>페이지 추출</span>
+            <span>{t.browser.pageExtract}</span>
           </button>
           <button
             type="button"
             className={`text-btn ${captureMode !== 'idle' ? 'text-btn-active' : ''}`}
             disabled={!activeTabId || captureMode === 'capturing'}
-            onClick={() => activeTabId && window.snagmedia.showCaptureMenu(activeTabId)}
-            title={captureNotice ?? '웹페이지 전체 또는 선택 영역을 이미지로 캡쳐'}
+            onClick={() =>
+              activeTabId &&
+              window.snagmedia.showCaptureMenu(activeTabId, {
+                fullPage: t.browser.captureFull,
+                area: t.browser.captureArea
+              })
+            }
           >
             <Camera size={14} aria-hidden="true" />
             <span>
               {captureNotice
                 ? captureNotice
                 : captureMode === 'selecting'
-                  ? '영역 선택 중'
+                  ? t.browser.captureSelecting
                   : captureMode === 'capturing'
-                    ? '캡쳐 중...'
-                    : '화면 캡쳐'}
+                    ? t.browser.capturing
+                    : t.browser.capture}
             </span>
           </button>
           <button
             className={`text-btn ${panelOpen ? 'text-btn-active' : ''}`}
             onClick={() => setPanelOpen((v) => !v)}
-            title="감지된 미디어 패널 토글"
           >
             {panelOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}
-            <span>미디어 ({currentMedia.length})</span>
+            <span>{t.browser.mediaBtn(currentMedia.length)}</span>
           </button>
         </div>
       </div>
@@ -767,7 +747,7 @@ export default function BrowserPane({
             <div className="bookmark-sidebar-header">
               <h2 className="bookmark-sidebar-title">
                 <Bookmark size={14} aria-hidden="true" />
-                <span>북마크 ({bookmarks.length})</span>
+                <span>{t.browser.bookmarksTitle(bookmarks.length)}</span>
               </h2>
               <button
                 type="button"
@@ -817,10 +797,8 @@ export default function BrowserPane({
                 ))}
               </ul>
             ) : (
-              <div className="empty-state bookmark-sidebar-empty">
-                저장된 북마크가 없습니다.
-                <br />
-                주소표시줄 오른쪽의 별 아이콘을 눌러 추가하세요.
+              <div className="empty-state bookmark-sidebar-empty" style={{ whiteSpace: 'pre-line' }}>
+                {t.browser.emptyBookmarks}
               </div>
             )}
           </aside>
@@ -828,7 +806,7 @@ export default function BrowserPane({
 
         <div ref={viewportHostRef} className="browser-viewport-host">
           {tabs.length === 0 && (
-            <div className="empty-state">새 탭(+)을 눌러 웹 탐색을 시작하세요.</div>
+            <div className="empty-state">{t.browser.emptyTabs}</div>
           )}
         </div>
 
@@ -838,10 +816,10 @@ export default function BrowserPane({
               <div className="sniffer-filters">
                 {(
                   [
-                    ['all', '전체'],
-                    ['video', '비디오'],
-                    ['audio', '오디오'],
-                    ['image', '이미지']
+                    ['all', t.browser.filters.all],
+                    ['video', t.browser.filters.video],
+                    ['audio', t.browser.filters.audio],
+                    ['image', t.browser.filters.image]
                   ] as const
                 ).map(([key, label]) => (
                   <button
@@ -859,8 +837,8 @@ export default function BrowserPane({
                   className="icon-btn"
                   disabled={!activeTabId || scanningDom}
                   onClick={handleScanDom}
-                  title="화면 스캔 (현재 페이지 미디어 새로고침)"
-                  aria-label="화면 스캔"
+                  title={t.browser.scanRefreshTitle}
+                  aria-label={t.browser.scanRefreshTitle}
                 >
                   <RotateCw size={13} className={scanningDom ? 'spin' : ''} aria-hidden="true" />
                 </button>
@@ -873,8 +851,8 @@ export default function BrowserPane({
                     window.snagmedia.clearDetectedMedia(activeTabId);
                     setMediaMap((prev) => ({ ...prev, [activeTabId]: [] }));
                   }}
-                  title="목록 비우기"
-                  aria-label="목록 비우기"
+                  title={t.browser.clearListTitle}
+                  aria-label={t.browser.clearListTitle}
                 >
                   <Trash2 size={13} aria-hidden="true" />
                 </button>
@@ -894,7 +872,7 @@ export default function BrowserPane({
                     </div>
                     <div className="sniffer-item-meta">
                       <span>
-                        {item.source === 'dom' ? '화면 스캔' : '자동 감지'} · {item.mimeType}
+                        {item.source === 'dom' ? t.browser.sourceDom : t.browser.sourceNet} · {item.mimeType}
                       </span>
                       {item.size ? <span>{formatBytes(item.size)}</span> : null}
                     </div>
@@ -902,17 +880,15 @@ export default function BrowserPane({
                       <button
                         className="mini-btn"
                         onClick={() => handleCopyUrl(item)}
-                        title="URL 복사"
                       >
                         <Copy size={12} />
-                        <span>{copiedId === item.id ? '복사됨' : 'URL'}</span>
+                        <span>{copiedId === item.id ? t.browser.copied : t.browser.copyUrl}</span>
                       </button>
 
                       {(item.type === 'video' || item.type === 'stream') &&
                         task?.status !== 'completed' && (
                           <button
                             className="mini-btn"
-                            title="음원(MP3)만 추출 다운로드"
                             disabled={task?.status === 'downloading'}
                             onClick={() => handleDownloadMedia(item, true)}
                           >
@@ -924,16 +900,14 @@ export default function BrowserPane({
                       {task?.status === 'completed' && task.filePath ? (
                         <button
                           className="mini-btn mini-btn-play"
-                          title="다운로드된 파일 바로 재생/보기"
                           onClick={() => onPlayDownloaded(task)}
                         >
                           <Play size={12} />
-                          <span>재생 / 보기</span>
+                          <span>{t.browser.playView}</span>
                         </button>
                       ) : (
                         <button
                           className="mini-btn mini-btn-primary"
-                          title="다운로드 시작"
                           disabled={task?.status === 'downloading'}
                           onClick={() => handleDownloadMedia(item)}
                         >
@@ -942,8 +916,8 @@ export default function BrowserPane({
                             {task?.status === 'downloading'
                               ? `${task.progress}%`
                               : startedId === item.id
-                                ? '시작됨'
-                                : '다운로드'}
+                                ? t.browser.started
+                                : t.browser.download}
                           </span>
                         </button>
                       )}
@@ -952,10 +926,8 @@ export default function BrowserPane({
                 );
               })}
               {filteredMedia.length === 0 && (
-                <div className="empty-state">
-                  감지된 미디어가 없습니다.
-                  <br />
-                  페이지를 탐색하거나 상단 새로고침(↻)을 눌러보세요.
+                <div className="empty-state" style={{ whiteSpace: 'pre-line' }}>
+                  {t.browser.emptyMedia}
                 </div>
               )}
             </div>

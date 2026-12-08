@@ -10,9 +10,12 @@ import {
   RotateCw,
   Sliders,
   Type,
-  Undo2
+  Undo2,
+  ZoomIn,
+  ZoomOut
 } from 'lucide-react';
 import { toMediaUrl } from './ExplorerPane';
+import type { AppMessages } from '../i18n';
 
 interface CropRect {
   x: number;
@@ -56,9 +59,11 @@ function applyAbstractToImageData(data: Uint8ClampedArray, amount: number): void
 
 export default function ImageEditorPane({
   filePath,
+  t,
   onSelectFilePath
 }: {
   filePath: string | null;
+  t: AppMessages;
   onSelectFilePath: (path: string | null) => void;
 }) {
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -89,6 +94,7 @@ export default function ImageEditorPane({
   const [abstractLevel, setAbstractLevel] = useState(0);
 
   const [canUndo, setCanUndo] = useState(false);
+  const [zoom, setZoom] = useState<number | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -187,6 +193,7 @@ export default function ImageEditorPane({
     setContrast(100);
     setSaturation(100);
     setAbstractLevel(0);
+    setZoom(null);
 
     const img = new Image();
     img.onload = () => {
@@ -249,6 +256,7 @@ export default function ImageEditorPane({
     setContrast(100);
     setSaturation(100);
     setAbstractLevel(0);
+    setZoom(null);
     setCropMode(false);
     setCropRect(null);
     setTextMode(false);
@@ -415,6 +423,7 @@ export default function ImageEditorPane({
     setContrast(100);
     setSaturation(100);
     setAbstractLevel(0);
+    setZoom(null);
     renderPreview();
   };
 
@@ -430,17 +439,20 @@ export default function ImageEditorPane({
       : 'capture';
     const saved = await window.snagmedia.saveEditedImage(bytes, `${stem}-edited.png`);
     if (saved) {
-      setStatusMessage(`저장 완료: ${saved.filename}`);
+      setStatusMessage(t.editor.savedMsg(saved.filename));
       setTimeout(() => setStatusMessage(null), 3500);
     }
   };
+
+  const handleZoomIn = () => setZoom((z) => Math.min(4, Number(((z ?? 1) + 0.25).toFixed(2))));
+  const handleZoomOut = () => setZoom((z) => Math.max(0.25, Number(((z ?? 1) - 0.25).toFixed(2))));
 
   return (
     <div className="image-editor-pane">
       <div className="editor-toolbar">
         <button type="button" className="text-btn" onClick={handleOpenFile}>
           <FolderOpen size={14} />
-          <span>이미지 열기</span>
+          <span>{t.editor.openImage}</span>
         </button>
 
         {filePath && (
@@ -452,14 +464,13 @@ export default function ImageEditorPane({
                 setCropMode((v) => !v);
                 setTextMode(false);
               }}
-              title="마우스로 드래그해 자를 영역을 선택합니다"
             >
               <Crop size={14} />
-              <span>자르기(크롭)</span>
+              <span>{t.editor.crop}</span>
             </button>
             {cropMode && cropRect && cropRect.w >= 4 && cropRect.h >= 4 && (
               <button type="button" className="text-btn editor-save-btn" onClick={handleApplyCrop}>
-                <span>크롭 적용 ({cropRect.w}×{cropRect.h})</span>
+                <span>{t.editor.applyCrop(cropRect.w, cropRect.h)}</span>
               </button>
             )}
 
@@ -470,28 +481,42 @@ export default function ImageEditorPane({
                 setTextMode((v) => !v);
                 setCropMode(false);
               }}
-              title="캔버스를 클릭·드래그하여 텍스트 위치를 지정합니다"
             >
               <Type size={14} />
-              <span>텍스트 작성</span>
+              <span>{t.editor.text}</span>
             </button>
 
-            <button type="button" className="text-btn" onClick={handleRotate90} title="90° 회전">
+            <button type="button" className="text-btn" onClick={handleRotate90} title={t.editor.rotate}>
               <RotateCw size={14} />
-              <span>회전</span>
+              <span>{t.editor.rotate}</span>
             </button>
-            <button type="button" className="text-btn" onClick={handleFlipHorizontal} title="좌우 반전">
+            <button type="button" className="text-btn" onClick={handleFlipHorizontal} title={t.editor.flip}>
               <FlipHorizontal size={14} />
-              <span>반전</span>
+              <span>{t.editor.flip}</span>
+            </button>
+
+            <button type="button" className="icon-btn" onClick={handleZoomOut} title={t.editor.zoomOut}>
+              <ZoomOut size={14} />
+            </button>
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => setZoom(null)}
+              title={t.editor.zoomFit}
+            >
+              <span>{zoom === null ? t.editor.zoomFit : `${Math.round(zoom * 100)}%`}</span>
+            </button>
+            <button type="button" className="icon-btn" onClick={handleZoomIn} title={t.editor.zoomIn}>
+              <ZoomIn size={14} />
             </button>
 
             <button type="button" className="text-btn" disabled={!canUndo} onClick={handleUndo}>
               <Undo2 size={14} />
-              <span>되돌리기</span>
+              <span>{t.editor.undo}</span>
             </button>
             <button type="button" className="text-btn" onClick={handleResetAll}>
               <RotateCcw size={14} />
-              <span>초기화</span>
+              <span>{t.editor.reset}</span>
             </button>
 
             <div className="editor-spacer" />
@@ -500,7 +525,7 @@ export default function ImageEditorPane({
 
             <button type="button" className="text-btn editor-save-btn" onClick={handleSave}>
               <ArrowDownToLine size={14} />
-              <span>이미지 저장</span>
+              <span>{t.editor.saveImage}</span>
             </button>
           </>
         )}
@@ -511,10 +536,10 @@ export default function ImageEditorPane({
       {!filePath ? (
         <div className="empty-state">
           <ImageIcon size={32} opacity={0.5} />
-          <p>편집할 이미지를 선택하거나 웹 브라우저에서 [화면 캡쳐]를 실행하세요.</p>
+          <p>{t.editor.emptyImagePrompt}</p>
           <button type="button" className="text-btn" onClick={handleOpenFile}>
             <FolderOpen size={14} />
-            <span>이미지 파일 열기</span>
+            <span>{t.editor.openImage}</span>
           </button>
         </div>
       ) : (
@@ -522,7 +547,15 @@ export default function ImageEditorPane({
           <div className="image-editor-canvas-wrap">
             <canvas
               ref={displayCanvasRef}
-              className={`image-editor-canvas ${cropMode ? 'is-crop' : textMode ? 'is-text' : ''}`}
+              className={`image-editor-canvas ${zoom !== null ? 'is-zoomed' : ''} ${cropMode ? 'is-crop' : textMode ? 'is-text' : ''}`}
+              style={
+                zoom !== null && imgWidth > 0 && imgHeight > 0
+                  ? {
+                      width: `${Math.round(imgWidth * zoom)}px`,
+                      height: `${Math.round(imgHeight * zoom)}px`
+                    }
+                  : undefined
+              }
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
@@ -533,11 +566,11 @@ export default function ImageEditorPane({
             <div className="image-tool-section">
               <h3 className="image-tool-title">
                 <Maximize2 size={13} />
-                <span>리사이즈 ({imgWidth} × {imgHeight})</span>
+                <span>{t.editor.resize} ({imgWidth} × {imgHeight})</span>
               </h3>
               <div className="image-resize-row">
                 <label>
-                  <span>너비</span>
+                  <span>{t.editor.width}</span>
                   <input
                     type="number"
                     min={1}
@@ -553,7 +586,7 @@ export default function ImageEditorPane({
                   />
                 </label>
                 <label>
-                  <span>높이</span>
+                  <span>{t.editor.height}</span>
                   <input
                     type="number"
                     min={1}
@@ -575,22 +608,22 @@ export default function ImageEditorPane({
                   checked={lockAspect}
                   onChange={(e) => setLockAspect(e.target.checked)}
                 />
-                <span>비율 유지</span>
+                <span>{t.editor.keepAspect}</span>
               </label>
               <button type="button" className="text-btn" onClick={handleApplyResize}>
-                리사이즈 적용
+                {t.editor.applyResize}
               </button>
             </div>
 
             <div className="image-tool-section">
               <h3 className="image-tool-title">
                 <Sliders size={13} />
-                <span>색상 · 대비 · Abstract</span>
+                <span>{t.editor.filtersTitle}</span>
               </h3>
 
               <label className="image-slider-row">
                 <div className="image-slider-head">
-                  <span>대비 (Contrast)</span>
+                  <span>{t.editor.contrast}</span>
                   <span>{contrast}%</span>
                 </div>
                 <input
@@ -604,7 +637,7 @@ export default function ImageEditorPane({
 
               <label className="image-slider-row">
                 <div className="image-slider-head">
-                  <span>밝기 (Brightness)</span>
+                  <span>{t.editor.brightness}</span>
                   <span>{brightness}%</span>
                 </div>
                 <input
@@ -618,7 +651,7 @@ export default function ImageEditorPane({
 
               <label className="image-slider-row">
                 <div className="image-slider-head">
-                  <span>채도 (Saturation)</span>
+                  <span>{t.editor.saturation}</span>
                   <span>{saturation}%</span>
                 </div>
                 <input
@@ -632,7 +665,7 @@ export default function ImageEditorPane({
 
               <label className="image-slider-row">
                 <div className="image-slider-head">
-                  <span>추상 (Abstract)</span>
+                  <span>{t.editor.abstract}</span>
                   <span>{abstractLevel}%</span>
                 </div>
                 <input
@@ -646,7 +679,7 @@ export default function ImageEditorPane({
 
               <div className="image-btn-row">
                 <button type="button" className="text-btn" onClick={handleBakeFilters}>
-                  필터 적용
+                  {t.editor.applyFilters}
                 </button>
                 <button
                   type="button"
@@ -658,7 +691,7 @@ export default function ImageEditorPane({
                     setAbstractLevel(0);
                   }}
                 >
-                  초기화
+                  {t.editor.reset}
                 </button>
               </div>
             </div>
@@ -667,18 +700,18 @@ export default function ImageEditorPane({
               <div className="image-tool-section">
                 <h3 className="image-tool-title">
                   <Type size={13} />
-                  <span>텍스트 삽입 (캔버스 클릭 위치)</span>
+                  <span>{t.editor.textTitle}</span>
                 </h3>
                 <input
                   type="text"
                   className="settings-input"
                   value={textValue}
                   onChange={(e) => setTextValue(e.target.value)}
-                  placeholder="입력할 텍스트..."
+                  placeholder={t.editor.textPlaceholder}
                 />
                 <div className="image-resize-row">
                   <label>
-                    <span>크기</span>
+                    <span>{t.editor.size}</span>
                     <input
                       type="number"
                       min={10}
@@ -688,7 +721,7 @@ export default function ImageEditorPane({
                     />
                   </label>
                   <label>
-                    <span>색상</span>
+                    <span>{t.editor.color}</span>
                     <input
                       type="color"
                       value={textColor}
@@ -702,10 +735,10 @@ export default function ImageEditorPane({
                     checked={textBold}
                     onChange={(e) => setTextBold(e.target.checked)}
                   />
-                  <span>굵게</span>
+                  <span>{t.editor.bold}</span>
                 </label>
                 <button type="button" className="text-btn editor-save-btn" onClick={handleBakeText}>
-                  텍스트 적용
+                  {t.editor.applyText}
                 </button>
               </div>
             )}

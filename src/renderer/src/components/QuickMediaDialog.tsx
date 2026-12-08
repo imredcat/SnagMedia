@@ -2,13 +2,16 @@ import { useEffect, useRef } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import type { ExplorerFileEntry } from '@shared/types';
 import { toMediaUrl } from './ExplorerPane';
+import type { AppMessages } from '../i18n';
 
 export default function QuickMediaDialog({
   item,
+  t,
   onClose,
   onOpenInEditor
 }: {
   item: ExplorerFileEntry | null;
+  t: AppMessages;
   onClose: () => void;
   onOpenInEditor?: (item: ExplorerFileEntry) => void;
 }) {
@@ -36,7 +39,8 @@ export default function QuickMediaDialog({
   };
 
   const mediaUrl = item ? toMediaUrl(item.path) : '';
-  const canEditAudio = item?.mediaType === 'audio' || item?.mediaType === 'video';
+  const canEdit =
+    item?.mediaType === 'audio' || item?.mediaType === 'video' || item?.mediaType === 'image';
 
   return (
     <dialog
@@ -61,7 +65,7 @@ export default function QuickMediaDialog({
               {item.name}
             </h1>
             <div className="quick-media-actions">
-              {canEditAudio && onOpenInEditor && (
+              {canEdit && onOpenInEditor && (
                 <button
                   type="button"
                   className="text-btn"
@@ -72,15 +76,15 @@ export default function QuickMediaDialog({
                   }}
                 >
                   <SlidersHorizontal size={14} aria-hidden="true" />
-                  <span>편집기에서 열기</span>
+                  <span>{t.quickMedia.openInEditor}</span>
                 </button>
               )}
               <button
                 type="button"
                 className="icon-btn"
                 onClick={handleClose}
-                aria-label="미리보기 닫기"
-                title="닫기 (Esc)"
+                aria-label={t.quickMedia.close}
+                title={t.quickMedia.close}
                 autoFocus
               >
                 <X size={15} aria-hidden="true" />

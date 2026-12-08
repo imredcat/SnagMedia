@@ -1,15 +1,17 @@
 import { app } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import type { AppSettings, ThemeMode } from '../shared/types';
+import type { AppSettings, LanguageMode, ThemeMode } from '../shared/types';
 
 export const DEFAULT_START_PAGE = 'https://www.google.com';
 
 const VALID_THEMES: ThemeMode[] = ['light', 'dark', 'beige-warm', 'dark-gold', 'system'];
+const VALID_LANGUAGES: LanguageMode[] = ['system', 'ko', 'en', 'ja', 'es'];
 
 const DEFAULT_SETTINGS: AppSettings = {
   startPage: DEFAULT_START_PAGE,
-  theme: 'dark'
+  theme: 'dark',
+  language: 'system'
 };
 
 function settingsFilePath(): string {
@@ -30,7 +32,10 @@ function normalizeStartPage(raw: unknown): string {
 function sanitizeSettings(raw: Partial<AppSettings>): AppSettings {
   return {
     startPage: normalizeStartPage(raw.startPage),
-    theme: VALID_THEMES.includes(raw.theme as ThemeMode) ? (raw.theme as ThemeMode) : 'dark'
+    theme: VALID_THEMES.includes(raw.theme as ThemeMode) ? (raw.theme as ThemeMode) : 'dark',
+    language: VALID_LANGUAGES.includes(raw.language as LanguageMode)
+      ? (raw.language as LanguageMode)
+      : 'system'
   };
 }
 

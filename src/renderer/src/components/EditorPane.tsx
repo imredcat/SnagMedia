@@ -1,6 +1,7 @@
 import { Image as ImageIcon, Music, Plus, X } from 'lucide-react';
 import AudioEditorPane from './AudioEditorPane';
 import ImageEditorPane from './ImageEditorPane';
+import type { AppMessages } from '../i18n';
 
 export type EditorTabKind = 'audio' | 'image';
 
@@ -14,6 +15,7 @@ export interface EditorTabItem {
 export default function EditorPane({
   tabs,
   activeTabId,
+  t,
   onSelectTab,
   onCloseTab,
   onAddTab,
@@ -21,6 +23,7 @@ export default function EditorPane({
 }: {
   tabs: EditorTabItem[];
   activeTabId: string | null;
+  t: AppMessages;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onAddTab: (kind: EditorTabKind) => void;
@@ -72,19 +75,17 @@ export default function EditorPane({
             type="button"
             className="text-btn"
             onClick={() => onAddTab('audio')}
-            title="새 오디오/비디오 편집 탭 추가"
           >
             <Plus size={13} aria-hidden="true" />
-            <span>오디오/비디오</span>
+            <span>{t.editor.audioTab}</span>
           </button>
           <button
             type="button"
             className="text-btn"
             onClick={() => onAddTab('image')}
-            title="새 이미지 편집 탭 추가"
           >
             <Plus size={13} aria-hidden="true" />
-            <span>이미지</span>
+            <span>{t.editor.imageTab}</span>
           </button>
         </div>
       </div>
@@ -92,15 +93,15 @@ export default function EditorPane({
       <div className="editor-subtab-body">
         {tabs.length === 0 ? (
           <div className="empty-state editor-empty-state">
-            <p>열려 있는 편집 탭이 없습니다.</p>
+            <p>{t.editor.noTabs}</p>
             <div className="editor-empty-actions">
               <button type="button" className="text-btn" onClick={() => onAddTab('audio')}>
                 <Music size={14} aria-hidden="true" />
-                <span>새 오디오 / 비디오 편집</span>
+                <span>{t.editor.openNewAudio}</span>
               </button>
               <button type="button" className="text-btn" onClick={() => onAddTab('image')}>
                 <ImageIcon size={14} aria-hidden="true" />
-                <span>새 이미지 편집</span>
+                <span>{t.editor.openNewImage}</span>
               </button>
             </div>
           </div>
@@ -118,6 +119,7 @@ export default function EditorPane({
               ) : (
                 <ImageEditorPane
                   filePath={tab.filePath}
+                  t={t}
                   onSelectFilePath={(nextPath) => onUpdateTabFile(tab.id, nextPath)}
                 />
               )}
