@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
-import { existsSync, renameSync } from 'fs';
+import { existsSync, renameSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join } from 'path';
 import { getNativeInfo, listDirectory, sanitizeFilename } from 'snagmedia-native';
 import type { AppSettings, BrowserBounds, DownloadRequest, ThemeMode } from '../shared/types';
@@ -102,9 +102,7 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show();
-    setTimeout(() => {
-      appUpdater?.checkForUpdates(true).catch(() => {});
-    }, 2500);
+    appUpdater?.checkForUpdates(true).catch(() => {});
   });
 
   mainWindow.on('closed', () => {
@@ -162,6 +160,19 @@ function registerIpcHandlers(): void {
         {
           name: 'Audio & Video',
           extensions: ['mp3', 'm4a', 'wav', 'aac', 'ogg', 'flac', 'opus', 'mp4', 'webm', 'mov', 'mkv']
+        }
+      ]
+    });
+    return res.canceled || res.filePaths.length === 0 ? null : res.filePaths[0];
+  });
+  ipcMain.handle('fs:select-image-file', async () => {
+    const res = await dialog.showOpenDialog({
+      defaultPath: app.getPath('downloads'),
+      properties: ['openFile'],
+      filters: [
+        {
+          name: 'Images',
+          extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif']
         }
       ]
     });
@@ -299,6 +310,25 @@ function registerIpcHandlers(): void {
       return exportEditedVideoMp4(sourceVideoPath, wavBytes, segments, res.filePath);
     }
   );
+  ipcMain.handle(
+    'media:save-edited-image',
+    async (_e, bytes: Uint8Array, defaultFilename?: string) => {
+      const baseName = sanitizeFilename(defaultFilename || `edited-${Date.now()}.png`);
+      const defaultPath = join(app.getPath('downloads'), baseName);
+      const res = await dialog.showSaveDialog({
+        defaultPath,
+        filters: [
+          { name: 'PNG Image', extensions: ['png'] },
+          { name: 'JPEG Image', extensions: ['jpg', 'jpeg'] }
+        ]
+      });
+      if (res.canceled || !res.filePath) {
+        return null;
+      }
+      writeFileSync(res.filePath, Buffer.from(bytes));
+      return { filePath: res.filePath, filename: basename(res.filePath) };
+    }
+  );
 
   ipcMain.handle('download:start', (_e, request: DownloadRequest) => {
     if (!downloadManager) throw new Error('DownloadManager not initialized');
@@ -308,7 +338,10 @@ function registerIpcHandlers(): void {
     downloadManager?.cancelTask(taskId)
   );
   ipcMain.handle('download:list', () => downloadManager?.listTasks() ?? []);
-  ipcMain.handle('download:clear-completed', () => downloadManager?.clearCompleted());
+  ipcMain.handle('download:clear-completed', () => downloadManager?.clearCompleted() ?? []);
+  ipcMain.handle('download:remove-many', (_e, taskIds: string[]) =>
+    downloadManager?.removeTasks(taskIds) ?? []
+  );
   ipcMain.handle('fs:show-item-in-folder', (_e, filePath: string) => {
     if (filePath) shell.showItemInFolder(filePath);
   });

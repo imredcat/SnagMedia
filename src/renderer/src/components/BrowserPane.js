@@ -13,7 +13,7 @@ function formatBytes(bytes) {
     const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
     return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
-export default function BrowserPane({ isActive, downloads, onPlayDownloaded, onRecordingSaved }) {
+export default function BrowserPane({ isActive, downloads, onPlayDownloaded, onRecordingSaved, onCaptureSaved }) {
     const [tabs, setTabs] = useState([]);
     const [activeTabId, setActiveTabId] = useState(null);
     const [urlInput, setUrlInput] = useState('');
@@ -36,6 +36,8 @@ export default function BrowserPane({ isActive, downloads, onPlayDownloaded, onR
     const tabRefs = useRef({});
     const initializedRef = useRef(false);
     const activeTabTitleRef = useRef('');
+    const onCaptureSavedRef = useRef(onCaptureSaved);
+    onCaptureSavedRef.current = onCaptureSaved;
     const recordSessionRef = useRef(null);
     const activeTab = useMemo(() => tabs.find((t) => t.id === activeTabId) ?? null, [tabs, activeTabId]);
     // Subscribe to tab and media events from main process
@@ -70,9 +72,10 @@ export default function BrowserPane({ isActive, downloads, onPlayDownloaded, onR
                 setTimeout(() => setCaptureNotice(null), 3000);
             }
         });
-        const unsubCaptureDone = window.snagmedia.onCaptureCompleted(({ filename }) => {
+        const unsubCaptureDone = window.snagmedia.onCaptureCompleted(({ filePath, filename }) => {
             setCaptureNotice(`저장됨: ${filename}`);
             setTimeout(() => setCaptureNotice(null), 3000);
+            onCaptureSavedRef.current?.(filePath);
         });
         return () => {
             unsubTabs();

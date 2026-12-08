@@ -122,6 +122,7 @@ export interface SnagMediaAPI {
   getQuickDirectories: () => Promise<QuickDirectory[]>;
   selectDirectory: () => Promise<string | null>;
   selectMediaFile: () => Promise<string | null>;
+  selectImageFile: () => Promise<string | null>;
   listDirectory: (dirPath: string) => Promise<ExplorerFileEntry[]>;
   renameFile: (oldPath: string, newName: string) => Promise<string>;
   trashFile: (filePath: string) => Promise<void>;
@@ -186,12 +187,17 @@ export interface SnagMediaAPI {
     wavBytes: Uint8Array,
     segments: Array<{ start: number; end: number }>
   ) => Promise<{ filePath: string; filename: string } | null>;
+  saveEditedImage: (
+    bytes: Uint8Array,
+    defaultFilename?: string
+  ) => Promise<{ filePath: string; filename: string } | null>;
 
   // Downloads
   startDownload: (request: DownloadRequest) => Promise<DownloadTask>;
   cancelDownload: (taskId: string) => Promise<void>;
   listDownloads: () => Promise<DownloadTask[]>;
-  clearCompletedDownloads: () => Promise<void>;
+  clearCompletedDownloads: () => Promise<DownloadTask[]>;
+  removeDownloads: (taskIds: string[]) => Promise<DownloadTask[]>;
   showItemInFolder: (filePath: string) => Promise<void>;
 
   onTabsUpdated: (

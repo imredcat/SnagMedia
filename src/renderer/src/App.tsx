@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Globe, FolderOpen, Download, SlidersHorizontal, RefreshCw, ArrowDownToLine, X, HelpCircle, Settings } from 'lucide-react';
 import type { AppSettings, DownloadTask, ExplorerFileEntry, ThemeMode, UpdateState } from '@shared/types';
-import AudioEditorPane from './components/AudioEditorPane';
+import EditorPane, { type EditorSubTab } from './components/EditorPane';
 import BrowserPane from './components/BrowserPane';
 import DownloadsPane from './components/DownloadsPane';
 import ExplorerPane from './components/ExplorerPane';
@@ -28,7 +28,9 @@ export default function App() {
   const [entries, setEntries] = useState<ExplorerFileEntry[]>([]);
   const [downloads, setDownloads] = useState<DownloadTask[]>([]);
   const [previewItem, setPreviewItem] = useState<ExplorerFileEntry | null>(null);
+  const [editorSubTab, setEditorSubTab] = useState<EditorSubTab>('audio');
   const [editorFilePath, setEditorFilePath] = useState<string | null>(null);
+  const [imageEditorFilePath, setImageEditorFilePath] = useState<string | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -131,6 +133,22 @@ export default function App() {
     setPreviewItem(entry);
   };
 
+  const handleEditFile = (filePath: string, filenameOrFallback: string, mediaTypeFallback = '') => {
+    const type = inferMediaType(filenameOrFallback, mediaTypeFallback);
+    if (type === 'image') {
+      setImageEditorFilePath(filePath);
+      setEditorSubTab('image');
+    } else {
+      setEditorFilePath(filePath);
+      setEditorSubTab('audio');
+    }
+    setActiveTab('editor');
+  };
+
+  const handleEditDownloaded = (task: DownloadTask) => {
+    if (!task.filePath) return;
+    handleEditFile(task.filePath, task.filename, task.mediaType);
+  };
   const handlePlayDownloaded = (task: DownloadTask) => {
     if (!task.filePath) return;
     const mediaType = inferMediaType(task.filename, task.mediaType);
@@ -229,13 +247,24 @@ export default function App() {
             onPlayDownloaded={handlePlayDownloaded}
             onRecordingSaved={(savedPath) => {
               setEditorFilePath(savedPath);
+              setEditorSubTab('audio');
+              setActiveTab('editor');
+            }}
+            onCaptureSaved={(savedPath) => {
+              setImageEditorFilePath(savedPath);
+              setEditorSubTab('image');
               setActiveTab('editor');
             }}
           />
         </div>
 
         {activeTab === 'downloads' && (
-          <DownloadsPane tasks={downloads} onPlayDownloaded={handlePlayDownloaded} />
+          <DownloadsPane
+            tasks={downloads}
+            onPlayDownloaded={handlePlayDownloaded}
+            onEditDownloaded={handleEditDownloaded}
+            onTasksChanged={setDownloads}
+          />
         )}
 
         {activeTab === 'explorer' && (
@@ -245,17 +274,18 @@ export default function App() {
             error={error}
             onNavigateDir={loadDirectory}
             onOpenMedia={handleOpenMedia}
-            onEditMedia={(entry) => {
-              setEditorFilePath(entry.path);
-              setActiveTab('editor');
-            }}
+            onEditMedia={(entry) => handleEditFile(entry.path, entry.name, entry.mediaType)}
           />
         )}
 
         {activeTab === 'editor' && (
-          <AudioEditorPane
-            filePath={editorFilePath}
-            onSelectFilePath={setEditorFilePath}
+          <EditorPane
+            subTab={editorSubTab}
+            onChangeSubTab={setEditorSubTab}
+            audioFilePath={editorFilePath}
+            onSelectAudioFilePath={setEditorFilePath}
+            imageFilePath={imageEditorFilePath}
+            onSelectImageFilePath={setImageEditorFilePath}
           />
         )}
       </main>
@@ -263,10 +293,7 @@ export default function App() {
       <QuickMediaDialog
         item={previewItem}
         onClose={() => setPreviewItem(null)}
-        onOpenInEditor={(item) => {
-          setEditorFilePath(item.path);
-          setActiveTab('editor');
-        }}
+        onOpenInEditor={(item) => handleEditFile(item.path, item.name, item.mediaType)}
       />
 
       <HelpDialog

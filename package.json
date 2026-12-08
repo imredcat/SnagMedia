@@ -1,6 +1,6 @@
 {
   "name": "snagmedia",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Cross-platform web media downloader with built-in browser, file explorer, and media player",
   "main": "out/main/index.js",

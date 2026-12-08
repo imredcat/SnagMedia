@@ -1,0 +1,7 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { Image as ImageIcon, Music } from 'lucide-react';
+import AudioEditorPane from './AudioEditorPane';
+import ImageEditorPane from './ImageEditorPane';
+export default function EditorPane({ subTab, onChangeSubTab, audioFilePath, onSelectAudioFilePath, imageFilePath, onSelectImageFilePath }) {
+    return (_jsxs("section", { className: "editor-container", children: [_jsxs("div", { className: "editor-subtabs", role: "tablist", "aria-label": "\uD3B8\uC9D1\uAE30 \uC720\uD615", children: [_jsxs("button", { type: "button", role: "tab", "aria-selected": subTab === 'audio', className: `editor-subtab-btn ${subTab === 'audio' ? 'active' : ''}`, onClick: () => onChangeSubTab('audio'), children: [_jsx(Music, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uC624\uB514\uC624 / \uBE44\uB514\uC624 \uD3B8\uC9D1" })] }), _jsxs("button", { type: "button", role: "tab", "aria-selected": subTab === 'image', className: `editor-subtab-btn ${subTab === 'image' ? 'active' : ''}`, onClick: () => onChangeSubTab('image'), children: [_jsx(ImageIcon, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uC774\uBBF8\uC9C0 \uD3B8\uC9D1" })] })] }), _jsx("div", { className: "editor-subtab-body", children: subTab === 'audio' ? (_jsx(AudioEditorPane, { filePath: audioFilePath, onSelectFilePath: onSelectAudioFilePath })) : (_jsx(ImageEditorPane, { filePath: imageFilePath, onSelectFilePath: onSelectImageFilePath })) })] }));
+}

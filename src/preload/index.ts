@@ -18,6 +18,7 @@ const api: SnagMediaAPI = {
   getQuickDirectories: () => ipcRenderer.invoke('fs:quick-directories'),
   selectDirectory: () => ipcRenderer.invoke('fs:select-directory'),
   selectMediaFile: () => ipcRenderer.invoke('fs:select-media-file'),
+  selectImageFile: () => ipcRenderer.invoke('fs:select-image-file'),
   listDirectory: (dirPath: string) => ipcRenderer.invoke('fs:list-directory', dirPath),
   renameFile: (oldPath: string, newName: string) =>
     ipcRenderer.invoke('fs:rename-file', oldPath, newName),
@@ -86,11 +87,14 @@ const api: SnagMediaAPI = {
     wavBytes: Uint8Array,
     segments: Array<{ start: number; end: number }>
   ) => ipcRenderer.invoke('media:export-edited-mp4', sourceVideoPath, wavBytes, segments),
+  saveEditedImage: (bytes: Uint8Array, defaultFilename?: string) =>
+    ipcRenderer.invoke('media:save-edited-image', bytes, defaultFilename),
 
   startDownload: (request: DownloadRequest) => ipcRenderer.invoke('download:start', request),
   cancelDownload: (taskId: string) => ipcRenderer.invoke('download:cancel', taskId),
   listDownloads: () => ipcRenderer.invoke('download:list'),
   clearCompletedDownloads: () => ipcRenderer.invoke('download:clear-completed'),
+  removeDownloads: (taskIds: string[]) => ipcRenderer.invoke('download:remove-many', taskIds),
   showItemInFolder: (filePath: string) => ipcRenderer.invoke('fs:show-item-in-folder', filePath),
 
   onTabsUpdated: (callback) => {

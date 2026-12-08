@@ -50,12 +50,14 @@ export default function BrowserPane({
   isActive,
   downloads,
   onPlayDownloaded,
-  onRecordingSaved
+  onRecordingSaved,
+  onCaptureSaved
 }: {
   isActive: boolean;
   downloads: DownloadTask[];
   onPlayDownloaded: (task: DownloadTask) => void;
   onRecordingSaved?: (filePath: string) => void;
+  onCaptureSaved?: (filePath: string) => void;
 }) {
   const [tabs, setTabs] = useState<BrowserTabInfo[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
@@ -80,6 +82,8 @@ export default function BrowserPane({
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const initializedRef = useRef(false);
   const activeTabTitleRef = useRef<string>('');
+  const onCaptureSavedRef = useRef(onCaptureSaved);
+  onCaptureSavedRef.current = onCaptureSaved;
   const recordSessionRef = useRef<{
     stream: MediaStream;
     audioCtx: AudioContext;
@@ -137,9 +141,10 @@ export default function BrowserPane({
       }
     });
 
-    const unsubCaptureDone = window.snagmedia.onCaptureCompleted(({ filename }) => {
+    const unsubCaptureDone = window.snagmedia.onCaptureCompleted(({ filePath, filename }) => {
       setCaptureNotice(`저장됨: ${filename}`);
       setTimeout(() => setCaptureNotice(null), 3000);
+      onCaptureSavedRef.current?.(filePath);
     });
 
     return () => {

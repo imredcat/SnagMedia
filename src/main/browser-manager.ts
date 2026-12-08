@@ -479,8 +479,30 @@ export class BrowserManager {
       let physWidth = 0;
       let totalPhysHeight = 0;
       let scale = 1;
+      let fixedHidden = false;
 
       for (let y = 0; y < maxHeight; y += stepHeight) {
+        if (y > 0 && !fixedHidden) {
+          fixedHidden = true;
+          await wc
+            .executeJavaScript(
+              `(() => {
+                const hidden = [];
+                document.querySelectorAll('*').forEach((el) => {
+                  try {
+                    const pos = getComputedStyle(el).position;
+                    if (pos === 'fixed' || pos === 'sticky') {
+                      hidden.push([el, el.style.getPropertyValue('visibility'), el.style.getPropertyPriority('visibility')]);
+                      el.style.setProperty('visibility', 'hidden', 'important');
+                    }
+                  } catch {}
+                });
+                window.__snagmediaHiddenFixed = hidden;
+              })()`
+            )
+            .catch(() => {});
+        }
+
         const actualY = (await wc.executeJavaScript(
           `(() => { window.scrollTo(${origX}, ${y}); return window.scrollY || 0; })()`
         )) as number;
@@ -537,7 +559,22 @@ export class BrowserManager {
       );
       return null;
     } finally {
-      await wc.executeJavaScript(`window.scrollTo(${origX}, ${origY})`).catch(() => {});
+      await wc
+        .executeJavaScript(
+          `(() => {
+            if (Array.isArray(window.__snagmediaHiddenFixed)) {
+              for (const [el, val, prio] of window.__snagmediaHiddenFixed) {
+                try {
+                  if (val) el.style.setProperty('visibility', val, prio || '');
+                  else el.style.removeProperty('visibility');
+                } catch {}
+              }
+              delete window.__snagmediaHiddenFixed;
+            }
+            window.scrollTo(${origX}, ${origY});
+          })()`
+        )
+        .catch(() => {});
     }
   }
 

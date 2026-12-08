@@ -1,7 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useEffect, useRef, useState } from 'react';
 import { Globe, FolderOpen, Download, SlidersHorizontal, RefreshCw, ArrowDownToLine, X, HelpCircle, Settings } from 'lucide-react';
-import AudioEditorPane from './components/AudioEditorPane';
+import EditorPane from './components/EditorPane';
 import BrowserPane from './components/BrowserPane';
 import DownloadsPane from './components/DownloadsPane';
 import ExplorerPane from './components/ExplorerPane';
@@ -30,7 +30,9 @@ export default function App() {
     const [entries, setEntries] = useState([]);
     const [downloads, setDownloads] = useState([]);
     const [previewItem, setPreviewItem] = useState(null);
+    const [editorSubTab, setEditorSubTab] = useState('audio');
     const [editorFilePath, setEditorFilePath] = useState(null);
+    const [imageEditorFilePath, setImageEditorFilePath] = useState(null);
     const [updateState, setUpdateState] = useState(null);
     const [updateDismissed, setUpdateDismissed] = useState(false);
     const [helpOpen, setHelpOpen] = useState(false);
@@ -121,6 +123,23 @@ export default function App() {
     const handleOpenMedia = (entry, _siblings) => {
         setPreviewItem(entry);
     };
+    const handleEditFile = (filePath, filenameOrFallback, mediaTypeFallback = '') => {
+        const type = inferMediaType(filenameOrFallback, mediaTypeFallback);
+        if (type === 'image') {
+            setImageEditorFilePath(filePath);
+            setEditorSubTab('image');
+        }
+        else {
+            setEditorFilePath(filePath);
+            setEditorSubTab('audio');
+        }
+        setActiveTab('editor');
+    };
+    const handleEditDownloaded = (task) => {
+        if (!task.filePath)
+            return;
+        handleEditFile(task.filePath, task.filename, task.mediaType);
+    };
     const handlePlayDownloaded = (task) => {
         if (!task.filePath)
             return;
@@ -149,14 +168,13 @@ export default function App() {
                                 !helpOpen &&
                                 !settingsOpen, downloads: downloads, onPlayDownloaded: handlePlayDownloaded, onRecordingSaved: (savedPath) => {
                                 setEditorFilePath(savedPath);
+                                setEditorSubTab('audio');
                                 setActiveTab('editor');
-                            } }) }), activeTab === 'downloads' && (_jsx(DownloadsPane, { tasks: downloads, onPlayDownloaded: handlePlayDownloaded })), activeTab === 'explorer' && (_jsx(ExplorerPane, { currentDir: currentDir, entries: entries, error: error, onNavigateDir: loadDirectory, onOpenMedia: handleOpenMedia, onEditMedia: (entry) => {
-                            setEditorFilePath(entry.path);
-                            setActiveTab('editor');
-                        } })), activeTab === 'editor' && (_jsx(AudioEditorPane, { filePath: editorFilePath, onSelectFilePath: setEditorFilePath }))] }), _jsx(QuickMediaDialog, { item: previewItem, onClose: () => setPreviewItem(null), onOpenInEditor: (item) => {
-                    setEditorFilePath(item.path);
-                    setActiveTab('editor');
-                } }), _jsx(HelpDialog, { open: helpOpen, version: updateState?.currentVersion, onClose: () => setHelpOpen(false) }), _jsx(SettingsDialog, { open: settingsOpen, settings: settings, onSave: async (next) => {
+                            }, onCaptureSaved: (savedPath) => {
+                                setImageEditorFilePath(savedPath);
+                                setEditorSubTab('image');
+                                setActiveTab('editor');
+                            } }) }), activeTab === 'downloads' && (_jsx(DownloadsPane, { tasks: downloads, onPlayDownloaded: handlePlayDownloaded, onEditDownloaded: handleEditDownloaded, onTasksChanged: setDownloads })), activeTab === 'explorer' && (_jsx(ExplorerPane, { currentDir: currentDir, entries: entries, error: error, onNavigateDir: loadDirectory, onOpenMedia: handleOpenMedia, onEditMedia: (entry) => handleEditFile(entry.path, entry.name, entry.mediaType) })), activeTab === 'editor' && (_jsx(EditorPane, { subTab: editorSubTab, onChangeSubTab: setEditorSubTab, audioFilePath: editorFilePath, onSelectAudioFilePath: setEditorFilePath, imageFilePath: imageEditorFilePath, onSelectImageFilePath: setImageEditorFilePath }))] }), _jsx(QuickMediaDialog, { item: previewItem, onClose: () => setPreviewItem(null), onOpenInEditor: (item) => handleEditFile(item.path, item.name, item.mediaType) }), _jsx(HelpDialog, { open: helpOpen, version: updateState?.currentVersion, onClose: () => setHelpOpen(false) }), _jsx(SettingsDialog, { open: settingsOpen, settings: settings, onSave: async (next) => {
                     const updated = await window.snagmedia.updateSettings(next);
                     setSettings(updated);
                 }, onClose: () => setSettingsOpen(false) }), _jsx("dialog", { ref: updateDialogRef, className: "update-dialog", "aria-labelledby": "update-dialog-title", onCancel: (e) => {

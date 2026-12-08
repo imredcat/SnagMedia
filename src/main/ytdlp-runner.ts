@@ -45,6 +45,7 @@ export function runYtdlpDownload(params: {
   url: string;
   destDir: string;
   audioOnly?: boolean;
+  referer?: string;
   onProgress: (info: YtdlpProgress) => void;
 }): { promise: Promise<string>; cancel: () => void } {
   const ytdlpBin = resolveBinary('yt-dlp');
@@ -58,6 +59,9 @@ export function runYtdlpDownload(params: {
     '--newline',
     '--no-playlist',
     '--restrict-filenames',
+    '--user-agent',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    ...(params.referer ? ['--referer', params.referer] : []),
     ...formatArgs,
     '-o',
     join(params.destDir, '%(title).120B.%(ext)s'),
@@ -137,7 +141,16 @@ export function runYtdlpDownload(params: {
       if (code === 0) {
         resolve(lastFilePath || params.destDir);
       } else {
-        reject(new Error(stderrText.trim() || `yt-dlp 종료 코드 ${code}`));
+        const rawErr = stderrText.trim();
+        if (/Unsupported URL/i.test(rawErr)) {
+          reject(
+            new Error(
+              '이 페이지는 직접 추출을 지원하지 않습니다. 브라우저의 [미디어] 패널 새로고침(↻) 또는 [지정 추출]을 이용해 주세요.'
+            )
+          );
+          return;
+        }
+        reject(new Error(rawErr || `yt-dlp 종료 코드 ${code}`));
       }
     });
   });

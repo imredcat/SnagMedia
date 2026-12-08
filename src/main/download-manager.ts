@@ -29,12 +29,30 @@ export class DownloadManager {
     return Array.from(this.tasks.values()).sort((a, b) => b.createdAt - a.createdAt);
   }
 
-  clearCompleted(): void {
+  clearCompleted(): DownloadTask[] {
     for (const [id, task] of this.tasks.entries()) {
       if (task.status === 'completed' || task.status === 'canceled' || task.status === 'error') {
         this.tasks.delete(id);
       }
     }
+    return this.listTasks();
+  }
+
+  removeTasks(taskIds: string[]): DownloadTask[] {
+    for (const taskId of taskIds) {
+      const task = this.tasks.get(taskId);
+      if (!task) continue;
+      if (task.status === 'downloading') {
+        if (task.engine === 'rust') {
+          cancelRustDownload(taskId);
+        } else {
+          this.ytdlpCancelers.get(taskId)?.();
+          this.ytdlpCancelers.delete(taskId);
+        }
+      }
+      this.tasks.delete(taskId);
+    }
+    return this.listTasks();
   }
 
   startDownload(request: DownloadRequest): DownloadTask {
@@ -70,7 +88,7 @@ export class DownloadManager {
     if (engine === 'rust') {
       this.executeRustDownload(task, destDir, request.referer);
     } else {
-      this.executeYtdlpDownload(task, destDir, request.audioOnly);
+      this.executeYtdlpDownload(task, destDir, request.audioOnly, request.referer);
     }
 
     return task;
@@ -131,11 +149,17 @@ export class DownloadManager {
     });
   }
 
-  private executeYtdlpDownload(task: DownloadTask, destDir: string, audioOnly?: boolean): void {
+  private executeYtdlpDownload(
+    task: DownloadTask,
+    destDir: string,
+    audioOnly?: boolean,
+    referer?: string
+  ): void {
     const { promise, cancel } = runYtdlpDownload({
       url: task.url,
       destDir,
       audioOnly,
+      referer,
       onProgress: (info) => {
         const current = this.tasks.get(task.id);
         if (!current) return;
