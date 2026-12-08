@@ -98,6 +98,16 @@ export default function DownloadsPane({
     onTasksChanged(next);
   };
 
+  const handleRemoveOne = async (id: string) => {
+    const next = await window.snagmedia.removeDownloads([id]);
+    setSelectedIds((prev) => {
+      const copy = new Set(prev);
+      copy.delete(id);
+      return copy;
+    });
+    onTasksChanged(next);
+  };
+
   const handleClearCompleted = async () => {
     const next = await window.snagmedia.clearCompletedDownloads();
     setSelectedIds(new Set());
@@ -120,10 +130,11 @@ export default function DownloadsPane({
   return (
     <section className="downloads-pane">
       <div className="downloads-toolbar">
-        <form className="url-form" onSubmit={handleDirectDownload}>
+        <form className="url-form downloads-url-form" onSubmit={handleDirectDownload}>
           <input
             type="text"
-            className="url-input"
+            className="url-input downloads-url-input"
+            aria-label="다운로드할 미디어 또는 웹페이지 URL"
             value={directUrl}
             onChange={(e) => setDirectUrl(e.target.value)}
             placeholder="YouTube, SNS 또는 미디어 URL을 붙여넣어 바로 다운로드..."
@@ -292,6 +303,16 @@ export default function DownloadsPane({
                       </button>
                     </>
                   )}
+                  <button
+                    type="button"
+                    className="download-action-btn download-action-delete"
+                    onClick={() => handleRemoveOne(task.id)}
+                    title="목록에서 삭제"
+                    aria-label={`${task.filename} 삭제`}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    <span>삭제</span>
+                  </button>
                 </div>
               </div>
             </div>

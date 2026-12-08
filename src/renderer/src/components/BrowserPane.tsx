@@ -790,6 +790,8 @@ export default function BrowserPane({
                       onClick={() => {
                         if (activeTabId) {
                           window.snagmedia.navigateTab(activeTabId, bm.url);
+                        } else {
+                          window.snagmedia.createTab(bm.url);
                         }
                       }}
                       title={bm.url}

@@ -850,6 +850,7 @@ button {
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   padding: 12px 16px;
   gap: 12px;
@@ -857,13 +858,42 @@ button {
 
 .downloads-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
+.downloads-url-form {
+  flex: 1 1 300px;
+  min-width: 220px;
+}
+
+.downloads-url-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.downloads-url-input:focus {
+  border-color: var(--accent);
+}
+
+.downloads-url-input::placeholder {
+  color: var(--muted);
+}
+
 .downloads-list {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -877,16 +907,20 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .download-card-top {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .download-filename {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -944,10 +978,15 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .download-meta {
+  flex: 1;
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   font-size: 11px;
@@ -955,22 +994,35 @@ button {
 }
 
 .download-error {
-  color: #fca5a5;
+  color: var(--status-err);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .download-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  flex-shrink: 0;
+}
+
+.download-action-delete {
+  color: var(--status-err);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.download-action-delete:hover {
+  background: rgba(239, 68, 68, 0.14);
 }
 
 .badge-engine-rust {
-  background: rgba(249, 115, 22, 0.16);
-  color: #fb923c;
+  background: var(--badge-stream-bg);
+  color: var(--badge-stream-fg);
 }
 
 .badge-engine-ytdlp {
-  background: rgba(79, 140, 255, 0.16);
-  color: #7ab0ff;
+  background: var(--badge-video-bg);
+  color: var(--badge-video-fg);
 }
 
 .search-box {
