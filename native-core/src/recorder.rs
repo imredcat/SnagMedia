@@ -1051,7 +1051,7 @@ mod platform {
                 .default_output_config()
                 .map_err(|e| format!("오디오 출력 장치 설정 조회 실패: {e}"))?;
 
-            let sample_rate = supported.sample_rate().0;
+            let sample_rate = supported.sample_rate().max(8_000);
             let src_channels = usize::from(supported.channels().max(1));
             let sample_format = supported.sample_format();
             let config: cpal::StreamConfig = supported.into();
@@ -1081,7 +1081,7 @@ mod platform {
                 SampleFormat::F32 => {
                     let c = Arc::clone(&ctx);
                     device.build_input_stream(
-                        &config,
+                        config,
                         move |data: &[f32], _| {
                             let converted: Vec<i16> = data.iter().map(|&s| f32_to_i16(s)).collect();
                             push_interleaved_from_i16(&c, &converted);
@@ -1093,9 +1093,22 @@ mod platform {
                 SampleFormat::I16 => {
                     let c = Arc::clone(&ctx);
                     device.build_input_stream(
-                        &config,
+                        config,
                         move |data: &[i16], _| {
                             push_interleaved_from_i16(&c, data);
+                        },
+                        err_fn,
+                        None,
+                    )
+                }
+                SampleFormat::I32 => {
+                    let c = Arc::clone(&ctx);
+                    device.build_input_stream(
+                        config,
+                        move |data: &[i32], _| {
+                            let converted: Vec<i16> =
+                                data.iter().map(|&s| (s >> 16) as i16).collect();
+                            push_interleaved_from_i16(&c, &converted);
                         },
                         err_fn,
                         None,
@@ -1104,7 +1117,7 @@ mod platform {
                 SampleFormat::U16 => {
                     let c = Arc::clone(&ctx);
                     device.build_input_stream(
-                        &config,
+                        config,
                         move |data: &[u16], _| {
                             let converted: Vec<i16> = data
                                 .iter()
