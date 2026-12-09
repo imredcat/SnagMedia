@@ -144,6 +144,21 @@ export interface SnagMediaAPI {
         filePath: string;
         filename: string;
     }>;
+    startNativeRecording: () => Promise<boolean>;
+    stopNativeRecording: (title?: string) => Promise<{
+        saved: boolean;
+        filePath: string;
+        filename: string;
+    }>;
+    cancelNativeRecording: () => Promise<boolean>;
+    getNativeRecordingStatus: () => Promise<{
+        active: boolean;
+        phase: string;
+        durationMs: number;
+    }>;
+    onNativeRecordEvent: (callback: (event: {
+        kind: string;
+    }) => void) => () => void;
     pitchShiftWav: (wavBytes: Uint8Array, sampleRate: number, semitones: number) => Promise<Uint8Array>;
     decodeMediaToWav: (filePath: string) => Promise<Uint8Array>;
     exportEditedMp3: (wavBytes: Uint8Array, sourcePath?: string) => Promise<{

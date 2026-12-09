@@ -78,6 +78,17 @@ const api: SnagMediaAPI = {
     ipcRenderer.invoke('browser:prepare-audio-capture', tabId),
   saveRecordedAudio: (bytes: Uint8Array, title?: string) =>
     ipcRenderer.invoke('media:save-recorded-audio', bytes, title),
+  startNativeRecording: () => ipcRenderer.invoke('media:start-native-recording'),
+  stopNativeRecording: (title?: string) =>
+    ipcRenderer.invoke('media:stop-native-recording', title),
+  cancelNativeRecording: () => ipcRenderer.invoke('media:cancel-native-recording'),
+  getNativeRecordingStatus: () => ipcRenderer.invoke('media:get-native-recording-status'),
+  onNativeRecordEvent: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { kind: string }) =>
+      callback(payload);
+    ipcRenderer.on('media:record-event', listener);
+    return () => ipcRenderer.removeListener('media:record-event', listener);
+  },
   pitchShiftWav: (wavBytes: Uint8Array, sampleRate: number, semitones: number) =>
     ipcRenderer.invoke('media:pitch-shift-wav', wavBytes, sampleRate, semitones),
   decodeMediaToWav: (filePath: string) => ipcRenderer.invoke('media:decode-to-wav', filePath),

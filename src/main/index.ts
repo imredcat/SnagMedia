@@ -1,7 +1,15 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
 import { existsSync, renameSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join } from 'path';
-import { getNativeInfo, listDirectory, sanitizeFilename } from 'snagmedia-native';
+import {
+  cancelNativeRecording,
+  getNativeInfo,
+  getNativeRecordingStatus,
+  listDirectory,
+  sanitizeFilename,
+  startNativeRecording,
+  stopNativeRecordingAndSave
+} from 'snagmedia-native';
 import type { AppSettings, BrowserBounds, DownloadRequest, ThemeMode } from '../shared/types';
 import { BrowserManager } from './browser-manager';
 import { addBookmark, listBookmarks, removeBookmark } from './bookmarks';
@@ -25,6 +33,28 @@ let browserManager: BrowserManager | null = null;
 let downloadManager: DownloadManager | null = null;
 let appUpdater: AppUpdater | null = null;
 let mainWindowRef: BrowserWindow | null = null;
+
+function buildRecordingDestPath(destDir: string, title?: string): string {
+  const now = new Date();
+  const stamp = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+    '-',
+    String(now.getHours()).padStart(2, '0'),
+    String(now.getMinutes()).padStart(2, '0'),
+    String(now.getSeconds()).padStart(2, '0')
+  ].join('');
+  const cleanTitle = sanitizeFilename((title ?? '').trim()).replace(/\.[^.]+$/, '');
+  const baseStem = cleanTitle ? `${cleanTitle}-${stamp}` : `recording-${stamp}`;
+  let candidate = join(destDir, `${baseStem}.mp3`);
+  let idx = 1;
+  while (existsSync(candidate)) {
+    candidate = join(destDir, `${baseStem}-${idx}.mp3`);
+    idx += 1;
+  }
+  return candidate;
+}
 
 function resolveBackgroundColor(theme: ThemeMode): string {
   switch (theme) {
@@ -268,6 +298,25 @@ function registerIpcHandlers(): void {
     const destDir = app.getPath('downloads');
     return convertRecordedBufferToMp3(bytes, destDir, title);
   });
+  ipcMain.handle('media:start-native-recording', () =>
+    startNativeRecording(true, (evt) => {
+      if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+        mainWindowRef.webContents.send('media:record-event', evt);
+      }
+    })
+  );
+  ipcMain.handle('media:stop-native-recording', (_e, title?: string) => {
+    const destDir = app.getPath('downloads');
+    const destPath = buildRecordingDestPath(destDir, title);
+    const res = stopNativeRecordingAndSave(destPath);
+    return {
+      saved: res.saved,
+      filePath: res.filePath,
+      filename: res.saved ? basename(res.filePath) : ''
+    };
+  });
+  ipcMain.handle('media:cancel-native-recording', () => cancelNativeRecording());
+  ipcMain.handle('media:get-native-recording-status', () => getNativeRecordingStatus());
   ipcMain.handle(
     'media:pitch-shift-wav',
     async (_e, wavBytes: Uint8Array, sampleRate: number, semitones: number) =>
@@ -370,6 +419,14 @@ app.whenReady().then(() => {
       createWindow();
     }
   });
+});
+
+app.on('before-quit', () => {
+  try {
+    cancelNativeRecording();
+  } catch {
+    // Ignore cleanup errors on quit
+  }
 });
 
 app.on('window-all-closed', () => {

@@ -24,6 +24,25 @@ export interface FileEntry {
 }
 /** Lists immediate entries of a directory for the file explorer. */
 export declare function listDirectory(dirPath: string): Promise<Array<FileEntry>>
+export interface RecordEvent {
+  kind: string
+}
+export interface RecordStatus {
+  active: boolean
+  phase: string
+  durationMs: number
+}
+export interface RecordSaveResult {
+  saved: boolean
+  filePath: string
+  sampleRate: number
+  frameCount: number
+  appOnly: boolean
+}
+export declare function startNativeRecording(autoStopOnSilence: boolean, onEvent: (arg: RecordEvent) => any): boolean
+export declare function getNativeRecordingStatus(): RecordStatus
+export declare function cancelNativeRecording(): boolean
+export declare function stopNativeRecordingAndSave(destPath: string): RecordSaveResult
 export interface NativeInfo {
   version: string
   os: string

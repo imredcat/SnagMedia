@@ -177,6 +177,17 @@ export interface SnagMediaAPI {
     bytes: Uint8Array,
     title?: string
   ) => Promise<{ filePath: string; filename: string }>;
+  startNativeRecording: () => Promise<boolean>;
+  stopNativeRecording: (
+    title?: string
+  ) => Promise<{ saved: boolean; filePath: string; filename: string }>;
+  cancelNativeRecording: () => Promise<boolean>;
+  getNativeRecordingStatus: () => Promise<{
+    active: boolean;
+    phase: string;
+    durationMs: number;
+  }>;
+  onNativeRecordEvent: (callback: (event: { kind: string }) => void) => () => void;
   pitchShiftWav: (
     wavBytes: Uint8Array,
     sampleRate: number,

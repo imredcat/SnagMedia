@@ -4,6 +4,7 @@ use napi_derive::napi;
 
 pub mod downloader;
 pub mod explorer;
+pub mod recorder;
 
 #[napi(object)]
 pub struct NativeInfo {

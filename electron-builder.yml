@@ -20,6 +20,9 @@ extraResources:
 mac:
   icon: resources/icon.icns
   category: public.app-category.utilities
+  extendInfo:
+    NSAudioCaptureUsageDescription: SnagMedia에서 브라우저 오디오를 고음질 MP3로 녹음하기 위해 오디오 캡처 권한이 필요합니다.
+    NSScreenCaptureUsageDescription: SnagMedia에서 브라우저 오디오를 녹음하기 위해 화면 및 시스템 오디오 녹음 권한이 필요합니다.
   target:
     - dmg
     - zip

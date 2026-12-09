@@ -36,6 +36,8 @@ export default function BrowserPane({ isActive, downloads, t, onPlayDownloaded, 
     const activeTabTitleRef = useRef('');
     const onCaptureSavedRef = useRef(onCaptureSaved);
     onCaptureSavedRef.current = onCaptureSaved;
+    const onRecordingSavedRef = useRef(onRecordingSaved);
+    onRecordingSavedRef.current = onRecordingSaved;
     const recordSessionRef = useRef(null);
     const activeTab = useMemo(() => tabs.find((t) => t.id === activeTabId) ?? null, [tabs, activeTabId]);
     // Subscribe to tab and media events from main process
@@ -93,35 +95,68 @@ export default function BrowserPane({ isActive, downloads, t, onPlayDownloaded, 
             activeTabTitleRef.current = activeTab.title || '';
         }
     }, [activeTab?.id, activeTab?.url, activeTab?.title]);
-    const stopAutoRecorder = () => {
+    const cleanupRecordSession = () => {
         const session = recordSessionRef.current;
         if (!session)
             return;
-        session.keepArmed = false;
         window.clearInterval(session.timerId);
-        if (session.recorder && session.recorder.state !== 'inactive') {
-            session.recorder.stop();
+        session.unsubEvent?.();
+        recordSessionRef.current = null;
+    };
+    const finalizeNativeRecording = async () => {
+        const session = recordSessionRef.current;
+        if (!session || session.stopping)
+            return;
+        session.stopping = true;
+        session.mode = 'saving';
+        window.clearInterval(session.timerId);
+        session.unsubEvent?.();
+        session.unsubEvent = null;
+        setRecordMode('saving');
+        try {
+            const saved = await window.snagmedia.stopNativeRecording(session.recordingTitle);
+            if (saved.saved && saved.filePath) {
+                setRecordNotice(`저장됨: ${saved.filename}`);
+                setTimeout(() => setRecordNotice(null), 3500);
+                onRecordingSavedRef.current?.(saved.filePath);
+            }
+            else {
+                setRecordNotice('녹음 길이가 너무 짧아 저장하지 않았습니다');
+                setTimeout(() => setRecordNotice(null), 2500);
+            }
         }
-        else {
-            session.stream.getTracks().forEach((t) => t.stop());
-            session.audioCtx.close().catch(() => { });
-            recordSessionRef.current = null;
+        catch (err) {
+            setRecordNotice(err instanceof Error ? `저장 실패: ${err.message}` : 'MP3 저장 실패');
+            setTimeout(() => setRecordNotice(null), 3500);
+        }
+        finally {
+            if (recordSessionRef.current === session) {
+                recordSessionRef.current = null;
+            }
             setRecordMode('idle');
             setRecordSeconds(0);
         }
+    };
+    const stopAutoRecorder = async () => {
+        const session = recordSessionRef.current;
+        if (!session)
+            return;
+        cleanupRecordSession();
+        try {
+            await window.snagmedia.cancelNativeRecording();
+        }
+        catch {
+            // Ignore cancel error
+        }
+        setRecordMode('idle');
+        setRecordSeconds(0);
     };
     useEffect(() => {
         return () => {
             const session = recordSessionRef.current;
             if (session) {
-                session.keepArmed = false;
-                window.clearInterval(session.timerId);
-                if (session.recorder && session.recorder.state !== 'inactive') {
-                    session.recorder.stop();
-                }
-                session.stream.getTracks().forEach((t) => t.stop());
-                session.audioCtx.close().catch(() => { });
-                recordSessionRef.current = null;
+                cleanupRecordSession();
+                window.snagmedia.cancelNativeRecording().catch(() => { });
             }
         };
     }, []);
@@ -129,166 +164,55 @@ export default function BrowserPane({ isActive, downloads, t, onPlayDownloaded, 
         if (!activeTabId)
             return;
         if (recordMode === 'armed') {
-            stopAutoRecorder();
+            await stopAutoRecorder();
             return;
         }
         if (recordMode === 'recording') {
-            const session = recordSessionRef.current;
-            if (session?.recorder && session.recorder.state !== 'inactive') {
-                session.keepArmed = false;
-                session.recorder.stop();
-            }
+            await finalizeNativeRecording();
             return;
         }
         if (recordMode === 'saving')
             return;
         try {
-            const prepared = await window.snagmedia.prepareAudioCapture(activeTabId);
-            if (!prepared) {
-                setRecordNotice('녹음할 탭을 찾을 수 없습니다');
-                setTimeout(() => setRecordNotice(null), 2500);
-                return;
-            }
-            const stream = await navigator.mediaDevices.getDisplayMedia({
-                video: true,
-                audio: true
-            });
-            // Stop video track immediately; only audio track is needed
-            stream.getVideoTracks().forEach((t) => t.stop());
-            const audioTracks = stream.getAudioTracks();
-            if (audioTracks.length === 0) {
-                stream.getTracks().forEach((t) => t.stop());
-                setRecordNotice('탭 오디오 트랙을 가져오지 못했습니다');
-                setTimeout(() => setRecordNotice(null), 2500);
-                return;
-            }
-            const audioStream = new MediaStream(audioTracks);
-            const audioCtx = new AudioContext();
-            const source = audioCtx.createMediaStreamSource(audioStream);
-            const analyser = audioCtx.createAnalyser();
-            analyser.fftSize = 2048;
-            source.connect(analyser);
-            const pcm = new Float32Array(analyser.fftSize);
-            const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-                ? 'audio/webm;codecs=opus'
-                : 'audio/webm';
             const sessionState = {
-                stream: audioStream,
-                audioCtx,
                 timerId: 0,
-                recorder: null,
-                chunks: [],
-                keepArmed: true,
+                unsubEvent: null,
                 mode: 'armed',
                 startedAt: 0,
-                soundSince: null,
-                silenceSince: null,
-                recordingTitle: ''
+                recordingTitle: activeTabTitleRef.current,
+                stopping: false
             };
             recordSessionRef.current = sessionState;
+            sessionState.unsubEvent = window.snagmedia.onNativeRecordEvent((evt) => {
+                if (recordSessionRef.current !== sessionState)
+                    return;
+                if (evt.kind === 'auto-started' && sessionState.mode === 'armed') {
+                    sessionState.mode = 'recording';
+                    sessionState.startedAt = Date.now();
+                    sessionState.recordingTitle = activeTabTitleRef.current;
+                    setRecordMode('recording');
+                    setRecordSeconds(0);
+                }
+                else if (evt.kind === 'auto-stopped' && sessionState.mode === 'recording') {
+                    void finalizeNativeRecording();
+                }
+            });
+            await window.snagmedia.startNativeRecording();
             setRecordMode('armed');
             setRecordSeconds(0);
-            const startRecordingSegment = () => {
-                if (sessionState.mode !== 'armed')
-                    return;
-                sessionState.chunks = [];
-                sessionState.mode = 'recording';
-                sessionState.startedAt = Date.now();
-                sessionState.silenceSince = null;
-                sessionState.recordingTitle = activeTabTitleRef.current;
-                setRecordMode('recording');
-                setRecordSeconds(0);
-                const recorder = new MediaRecorder(audioStream, { mimeType });
-                sessionState.recorder = recorder;
-                recorder.ondataavailable = (ev) => {
-                    if (ev.data.size > 0) {
-                        sessionState.chunks.push(ev.data);
-                    }
-                };
-                recorder.onstop = async () => {
-                    const durationMs = Date.now() - sessionState.startedAt;
-                    const recordedChunks = sessionState.chunks;
-                    sessionState.chunks = [];
-                    sessionState.recorder = null;
-                    if (durationMs >= 1500 && recordedChunks.length > 0) {
-                        sessionState.mode = 'saving';
-                        setRecordMode('saving');
-                        try {
-                            const blob = new Blob(recordedChunks, { type: mimeType });
-                            const bytes = new Uint8Array(await blob.arrayBuffer());
-                            const saved = await window.snagmedia.saveRecordedAudio(bytes, sessionState.recordingTitle);
-                            setRecordNotice(`저장됨: ${saved.filename}`);
-                            setTimeout(() => setRecordNotice(null), 3500);
-                            if (onRecordingSaved) {
-                                sessionState.keepArmed = false;
-                                onRecordingSaved(saved.filePath);
-                            }
-                        }
-                        catch (err) {
-                            setRecordNotice(err instanceof Error ? `저장 실패: ${err.message}` : 'MP3 저장 실패');
-                            setTimeout(() => setRecordNotice(null), 3500);
-                        }
-                    }
-                    if (sessionState.keepArmed && recordSessionRef.current === sessionState) {
-                        sessionState.mode = 'armed';
-                        sessionState.soundSince = null;
-                        sessionState.silenceSince = null;
-                        setRecordMode('armed');
-                        setRecordSeconds(0);
-                    }
-                    else {
-                        window.clearInterval(sessionState.timerId);
-                        audioStream.getTracks().forEach((t) => t.stop());
-                        audioCtx.close().catch(() => { });
-                        if (recordSessionRef.current === sessionState) {
-                            recordSessionRef.current = null;
-                        }
-                        setRecordMode('idle');
-                        setRecordSeconds(0);
-                    }
-                };
-                recorder.start(250);
-            };
-            const START_RMS = 0.008;
-            const START_HOLD_MS = 250;
-            const SILENCE_STOP_MS = 2500;
             sessionState.timerId = window.setInterval(() => {
-                analyser.getFloatTimeDomainData(pcm);
-                let sum = 0;
-                for (let i = 0; i < pcm.length; i++) {
-                    sum += pcm[i] * pcm[i];
+                if (recordSessionRef.current !== sessionState)
+                    return;
+                if (sessionState.mode === 'recording') {
+                    setRecordSeconds(Math.floor((Date.now() - sessionState.startedAt) / 1000));
                 }
-                const rms = Math.sqrt(sum / pcm.length);
-                const now = Date.now();
-                if (sessionState.mode === 'armed') {
-                    if (rms >= START_RMS) {
-                        if (sessionState.soundSince === null)
-                            sessionState.soundSince = now;
-                        if (now - sessionState.soundSince >= START_HOLD_MS) {
-                            startRecordingSegment();
-                        }
-                    }
-                    else {
-                        sessionState.soundSince = null;
-                    }
-                }
-                else if (sessionState.mode === 'recording') {
-                    setRecordSeconds(Math.floor((now - sessionState.startedAt) / 1000));
-                    if (rms < START_RMS) {
-                        if (sessionState.silenceSince === null)
-                            sessionState.silenceSince = now;
-                        if (now - sessionState.silenceSince >= SILENCE_STOP_MS) {
-                            sessionState.recorder?.stop();
-                        }
-                    }
-                    else {
-                        sessionState.silenceSince = null;
-                    }
-                }
-            }, 100);
+            }, 250);
         }
         catch (err) {
+            cleanupRecordSession();
+            window.snagmedia.cancelNativeRecording().catch(() => { });
             setRecordMode('idle');
+            setRecordSeconds(0);
             setRecordNotice(err instanceof Error ? `녹음 시작 실패: ${err.message}` : '녹음 시작 실패');
             setTimeout(() => setRecordNotice(null), 3000);
         }
