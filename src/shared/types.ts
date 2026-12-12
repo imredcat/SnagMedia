@@ -25,6 +25,22 @@ export interface DetectedMediaItem {
   source: 'network' | 'dom';
   filename: string;
   detectedAt: number;
+  frameId?: number;
+}
+
+export interface IframeInfo {
+  frameId: number;
+  url: string;
+  title: string;
+  name: string;
+  mediaCount?: number;
+}
+
+export interface PageConnectionInfo {
+  url: string;
+  referer: string;
+  cookie: string;
+  cookieCount: number;
 }
 
 export interface BrowserTabInfo {
@@ -170,6 +186,9 @@ export interface SnagMediaAPI {
   setBrowserVisible: (visible: boolean) => Promise<void>;
   scanDomMedia: (tabId: string) => Promise<DetectedMediaItem[]>;
   setElementPicker: (tabId: string, enabled: boolean) => Promise<void>;
+  listIframes: (tabId: string) => Promise<IframeInfo[]>;
+  scanIframeMedia: (tabId: string, frameId: number) => Promise<DetectedMediaItem[]>;
+  getPageInfo: (tabId: string, frameId?: number) => Promise<PageConnectionInfo | null>;
   getDetectedMedia: (tabId: string) => Promise<DetectedMediaItem[]>;
   clearDetectedMedia: (tabId: string) => Promise<void>;
   prepareAudioCapture: (tabId: string) => Promise<boolean>;
@@ -222,7 +241,12 @@ export interface SnagMediaAPI {
   onMediaDetected: (callback: (item: DetectedMediaItem) => void) => () => void;
   onDownloadUpdated: (callback: (task: DownloadTask) => void) => () => void;
   onPickerStateChanged: (
-    callback: (payload: { tabId: string; active: boolean; pickedCount?: number }) => void
+    callback: (payload: {
+      tabId: string;
+      active: boolean;
+      pickedCount?: number;
+      pickedItems?: DetectedMediaItem[];
+    }) => void
   ) => () => void;
 
   // Updater

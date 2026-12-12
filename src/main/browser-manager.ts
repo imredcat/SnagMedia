@@ -8,6 +8,8 @@ import type {
   BrowserTabInfo,
   CaptureResult,
   DetectedMediaItem,
+  IframeInfo,
+  PageConnectionInfo,
   SniffedMediaType
 } from '../shared/types';
 import { MediaSniffer } from './media-sniffer';
@@ -409,10 +411,109 @@ export class BrowserManager {
     this.emitPickerState(tabId, true);
   }
 
-  private emitPickerState(tabId: string, active: boolean, pickedCount?: number): void {
+  private emitPickerState(
+    tabId: string,
+    active: boolean,
+    pickedCount?: number,
+    pickedItems?: DetectedMediaItem[]
+  ): void {
     if (!this.mainWindow.isDestroyed()) {
-      this.mainWindow.webContents.send('browser:picker-state', { tabId, active, pickedCount });
+      this.mainWindow.webContents.send('browser:picker-state', {
+        tabId,
+        active,
+        pickedCount,
+        pickedItems
+      });
     }
+  }
+
+  async listIframes(tabId: string): Promise<IframeInfo[]> {
+    const tab = this.tabs.get(tabId);
+    if (!tab || tab.view.webContents.isDestroyed()) return [];
+
+    const wc = tab.view.webContents;
+    const frames = wc.mainFrame.framesInSubtree;
+    const result: IframeInfo[] = [];
+
+    for (const frame of frames) {
+      if (frame === wc.mainFrame) continue;
+      let title = '';
+      let mediaCount: number | undefined;
+      try {
+        const info = (await frame.executeJavaScript(`(() => {
+          const mediaCount = document.querySelectorAll('video, audio, img, source').length;
+          return { title: document.title || '', mediaCount };
+        })();`)) as { title?: string; mediaCount?: number };
+        title = info?.title || '';
+        mediaCount = typeof info?.mediaCount === 'number' ? info.mediaCount : undefined;
+      } catch {
+        // Ignore restricted or unloaded frames
+      }
+
+      const url = frame.url || '';
+      if ((!url || url === 'about:blank') && !title && !mediaCount) {
+        continue;
+      }
+
+      result.push({
+        frameId: frame.frameTreeNodeId,
+        url,
+        title,
+        name: frame.name || '',
+        mediaCount
+      });
+    }
+
+    return result;
+  }
+
+  async scanIframeMedia(tabId: string, frameId: number): Promise<DetectedMediaItem[]> {
+    const tab = this.tabs.get(tabId);
+    if (!tab || tab.view.webContents.isDestroyed()) return [];
+
+    const targetFrame = tab.view.webContents.mainFrame.framesInSubtree.find(
+      (f) => f.frameTreeNodeId === frameId
+    );
+    if (!targetFrame) return [];
+
+    return this.sniffer.scanFrame(tabId, targetFrame);
+  }
+
+  async getPageInfo(tabId: string, frameId?: number): Promise<PageConnectionInfo | null> {
+    const tab = this.tabs.get(tabId);
+    if (!tab || tab.view.webContents.isDestroyed()) return null;
+
+    const wc = tab.view.webContents;
+    const targetFrame =
+      frameId !== undefined
+        ? wc.mainFrame.framesInSubtree.find((f) => f.frameTreeNodeId === frameId)
+        : wc.mainFrame;
+    if (!targetFrame) return null;
+
+    const url = targetFrame.url || (frameId === undefined ? tab.url : '');
+    let referer = '';
+    try {
+      referer = (await targetFrame.executeJavaScript('document.referrer || ""')) as string;
+    } catch {
+      // Ignore restricted frames
+    }
+    if (!referer && frameId !== undefined) {
+      referer = targetFrame.parent?.url || wc.getURL() || '';
+    }
+
+    let cookie = '';
+    let cookieCount = 0;
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      try {
+        const cookies = await wc.session.cookies.get({ url });
+        cookieCount = cookies.length;
+        cookie = cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+      } catch {
+        // Ignore cookie lookup error
+      }
+    }
+
+    return { url, referer, cookie, cookieCount };
   }
 
   private emitCaptureState(
@@ -794,9 +895,10 @@ export class BrowserManager {
             }
           }
 
+          const pickedItems: DetectedMediaItem[] = [];
           if (payload.length > 0) {
             for (const item of payload) {
-              this.sniffer.recordItem({
+              const recorded = this.sniffer.recordItem({
                 tabId: tab.id,
                 url: item.url,
                 type: item.type,
@@ -811,10 +913,11 @@ export class BrowserManager {
                 size: null,
                 source: 'dom'
               });
+              pickedItems.push(recorded);
             }
             this.onPickedMedia?.(payload);
           }
-          this.emitPickerState(tab.id, false, payload.length);
+          this.emitPickerState(tab.id, false, pickedItems.length, pickedItems);
         } catch {
           this.emitPickerState(tab.id, false, 0);
         }

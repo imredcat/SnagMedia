@@ -72,6 +72,11 @@ const api: SnagMediaAPI = {
   scanDomMedia: (tabId: string) => ipcRenderer.invoke('browser:scan-dom', tabId),
   setElementPicker: (tabId: string, enabled: boolean) =>
     ipcRenderer.invoke('browser:set-element-picker', tabId, enabled),
+  listIframes: (tabId: string) => ipcRenderer.invoke('browser:list-iframes', tabId),
+  scanIframeMedia: (tabId: string, frameId: number) =>
+    ipcRenderer.invoke('browser:scan-iframe-media', tabId, frameId),
+  getPageInfo: (tabId: string, frameId?: number) =>
+    ipcRenderer.invoke('browser:get-page-info', tabId, frameId),
   getDetectedMedia: (tabId: string) => ipcRenderer.invoke('browser:get-media', tabId),
   clearDetectedMedia: (tabId: string) => ipcRenderer.invoke('browser:clear-media', tabId),
   prepareAudioCapture: (tabId: string) =>
@@ -135,7 +140,12 @@ const api: SnagMediaAPI = {
   onPickerStateChanged: (callback) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      payload: { tabId: string; active: boolean; pickedCount?: number }
+      payload: {
+        tabId: string;
+        active: boolean;
+        pickedCount?: number;
+        pickedItems?: DetectedMediaItem[];
+      }
     ) => callback(payload);
     ipcRenderer.on('browser:picker-state', listener);
     return () => ipcRenderer.removeListener('browser:picker-state', listener);

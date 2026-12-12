@@ -1,4 +1,4 @@
-import type { Session, WebContents } from 'electron';
+import type { Session, WebContents, WebFrameMain } from 'electron';
 import { createHash } from 'crypto';
 import type { DetectedMediaItem, SniffedMediaType } from '../shared/types';
 
@@ -118,7 +118,8 @@ export class MediaSniffer {
         type: classified.type,
         mimeType: classified.normalizedMime,
         size: Number.isFinite(size) ? size : null,
-        source: 'network'
+        source: 'network',
+        frameId: details.frame?.frameTreeNodeId
       });
     });
   }
@@ -145,8 +146,8 @@ export class MediaSniffer {
     this.detectedByTab.get(tabId)?.clear();
   }
 
-  async scanDom(tabId: string, webContents: WebContents): Promise<DetectedMediaItem[]> {
-    const script = `(() => {
+  private getDomScanScript(): string {
+    return `(() => {
       const results = [];
       const seen = new Set();
       const push = (url, type, mime) => {
@@ -233,8 +234,10 @@ export class MediaSniffer {
 
       return results;
     })();`;
+  }
 
-    const frames = webContents.mainFrame.framesInSubtree;
+  private async scanFrames(tabId: string, frames: WebFrameMain[]): Promise<void> {
+    const script = this.getDomScanScript();
     for (const frame of frames) {
       try {
         const rawItems = (await frame.executeJavaScript(script)) as Array<{
@@ -250,15 +253,28 @@ export class MediaSniffer {
             type: raw.type,
             mimeType: raw.mime,
             size: null,
-            source: 'dom'
+            source: 'dom',
+            frameId: frame.frameTreeNodeId
           });
         }
       } catch {
         // Ignore frames that are not ready or restricted
       }
     }
+  }
 
+  async scanDom(tabId: string, webContents: WebContents): Promise<DetectedMediaItem[]> {
+    await this.scanFrames(tabId, webContents.mainFrame.framesInSubtree);
     return this.getItems(tabId);
+  }
+
+  async scanFrame(tabId: string, frame: WebFrameMain): Promise<DetectedMediaItem[]> {
+    const targetFrames = frame.framesInSubtree;
+    await this.scanFrames(tabId, targetFrames);
+    const frameIds = new Set(targetFrames.map((f) => f.frameTreeNodeId));
+    return this.getItems(tabId).filter(
+      (item) => item.frameId !== undefined && frameIds.has(item.frameId)
+    );
   }
 
   recordItem(input: {
@@ -268,15 +284,20 @@ export class MediaSniffer {
     mimeType: string;
     size: number | null;
     source: 'network' | 'dom';
-  }): void {
+    frameId?: number;
+  }): DetectedMediaItem {
     let tabMap = this.detectedByTab.get(input.tabId);
     if (!tabMap) {
       tabMap = new Map();
       this.detectedByTab.set(input.tabId, tabMap);
     }
 
-    if (tabMap.has(input.url)) {
-      return;
+    const existing = tabMap.get(input.url);
+    if (existing) {
+      if (existing.frameId === undefined && input.frameId !== undefined) {
+        existing.frameId = input.frameId;
+      }
+      return existing;
     }
 
     const id = createHash('sha1').update(`${input.tabId}:${input.url}`).digest('hex').slice(0, 12);
@@ -289,10 +310,12 @@ export class MediaSniffer {
       size: input.size,
       source: input.source,
       filename: deriveFilename(input.url, input.type),
-      detectedAt: Date.now()
+      detectedAt: Date.now(),
+      ...(input.frameId !== undefined ? { frameId: input.frameId } : {})
     };
 
     tabMap.set(input.url, item);
     this.onDetected(item);
+    return item;
   }
 }

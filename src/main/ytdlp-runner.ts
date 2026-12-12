@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'child_process';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join } from 'path';
-import { app } from 'electron';
+import { app, session } from 'electron';
 import { sanitizeFilename } from 'snagmedia-native';
 
 export interface YtdlpProgress {
@@ -41,6 +41,39 @@ export function resolveBinary(name: 'yt-dlp' | 'ffmpeg'): string {
   return exe;
 }
 
+function parseHmsToSeconds(h: string, m: string, s: string): number {
+  return parseInt(h, 10) * 3600 + parseInt(m, 10) * 60 + parseFloat(s);
+}
+
+async function writeBrowserCookiesFile(url: string): Promise<string | null> {
+  try {
+    const browserSession = session.fromPartition('persist:snagmedia-browser');
+    const cookies = await browserSession.cookies.get({ url });
+    if (!cookies || cookies.length === 0) return null;
+
+    const lines = ['# Netscape HTTP Cookie File'];
+    for (const c of cookies) {
+      const domain = c.domain || '';
+      if (!domain) continue;
+      const includeSubdomains = domain.startsWith('.') ? 'TRUE' : 'FALSE';
+      const path = c.path || '/';
+      const secure = c.secure ? 'TRUE' : 'FALSE';
+      const expiry = c.expirationDate ? Math.floor(c.expirationDate) : 0;
+      lines.push(`${domain}\t${includeSubdomains}\t${path}\t${secure}\t${expiry}\t${c.name}\t${c.value}`);
+    }
+    if (lines.length <= 1) return null;
+
+    const cookiePath = join(
+      app.getPath('temp'),
+      `snagmedia-cookies-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.txt`
+    );
+    writeFileSync(cookiePath, lines.join('\n') + '\n', 'utf8');
+    return cookiePath;
+  } catch {
+    return null;
+  }
+}
+
 export function runYtdlpDownload(params: {
   url: string;
   destDir: string;
@@ -55,111 +88,197 @@ export function runYtdlpDownload(params: {
     ? ['-x', '--audio-format', 'mp3', '--audio-quality', '0']
     : ['-f', 'bv*+ba/b', '--merge-output-format', 'mp4'];
 
-  const args = [
-    '--newline',
-    '--no-playlist',
-    '--restrict-filenames',
-    '--user-agent',
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    ...(params.referer ? ['--referer', params.referer] : []),
-    ...formatArgs,
-    '-o',
-    join(params.destDir, '%(title).120B.%(ext)s'),
-    params.url
-  ];
-
-  if (existsSync(ffmpegBin)) {
-    args.unshift('--ffmpeg-location', dirname(ffmpegBin));
-  }
-
   let child: ChildProcess | null = null;
   let canceled = false;
+  let cookieFilePath: string | null = null;
 
-  const promise = new Promise<string>((resolve, reject) => {
-    child = spawn(ytdlpBin, args, { windowsHide: true });
-    let lastFilePath = '';
-    let stderrText = '';
+  const cleanupCookies = () => {
+    if (cookieFilePath && existsSync(cookieFilePath)) {
+      try {
+        unlinkSync(cookieFilePath);
+      } catch {
+        // Ignore cleanup errors
+      }
+      cookieFilePath = null;
+    }
+  };
 
-    const handleChunk = (raw: Buffer) => {
-      const lines = raw.toString('utf8').split(/\r?\n/);
-      for (const line of lines) {
-        if (!line.trim()) continue;
+  const promise = (async () => {
+    cookieFilePath = await writeBrowserCookiesFile(params.url);
+    if (canceled) {
+      cleanupCookies();
+      throw new Error('Download canceled');
+    }
 
-        const destMatch = line.match(/\[download\] Destination:\s+(.+)$/);
-        if (destMatch) {
-          lastFilePath = destMatch[1].trim();
+    const args = [
+      '--newline',
+      '--no-playlist',
+      '--restrict-filenames',
+      '--socket-timeout',
+      '15',
+      '--retries',
+      '3',
+      '--fragment-retries',
+      '3',
+      '--user-agent',
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      ...(params.referer ? ['--referer', params.referer] : []),
+      ...(cookieFilePath ? ['--cookies', cookieFilePath] : []),
+      ...formatArgs,
+      '-o',
+      join(params.destDir, '%(title).120B.%(ext)s'),
+      params.url
+    ];
+
+    if (existsSync(ffmpegBin)) {
+      args.unshift('--ffmpeg-location', dirname(ffmpegBin));
+    }
+
+    return await new Promise<string>((resolve, reject) => {
+      child = spawn(ytdlpBin, args, { windowsHide: true });
+      let lastFilePath = '';
+      let stderrText = '';
+      let ffmpegDurationSec = 0;
+      let lastProgress = 0;
+
+      const handleStdoutChunk = (raw: Buffer) => {
+        const lines = raw.toString('utf8').split(/[\r\n]+/);
+        for (const line of lines) {
+          if (!line.trim()) continue;
+
+          const destMatch = line.match(/\[download\] Destination:\s+(.+)$/);
+          if (destMatch) {
+            lastFilePath = destMatch[1].trim();
+          }
+
+          const alreadyMatch = line.match(/\[download\]\s+(.+?)\s+has already been downloaded/);
+          if (alreadyMatch) {
+            lastFilePath = alreadyMatch[1].trim();
+          }
+
+          const mergeMatch = line.match(/\[Merger\] Merging formats into "(.+)"/);
+          if (mergeMatch) {
+            lastFilePath = mergeMatch[1].trim();
+          }
+
+          const progMatch = line.match(
+            /\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)([KMG]?i?B)(?:\s+at\s+([\d.]+)([KMG]?i?B)\/s)?/i
+          );
+          if (progMatch) {
+            const progress = Math.min(100, Math.max(0, parseFloat(progMatch[1])));
+            const totalBytes = parseSizeToBytes(progMatch[2], progMatch[3]);
+            const downloadedBytes = (totalBytes * progress) / 100;
+            const speedBps =
+              progMatch[4] && progMatch[5] ? parseSizeToBytes(progMatch[4], progMatch[5]) : 0;
+
+            lastProgress = progress;
+            params.onProgress({
+              progress,
+              downloadedBytes,
+              totalBytes,
+              speedBps,
+              filePath: lastFilePath || undefined
+            });
+            continue;
+          }
+
+          // Handle unknown-size or fragment-based HLS progress lines
+          const pctOnlyMatch = line.match(/\[download\]\s+([\d.]+)%/);
+          const fragMatch = line.match(/\(frag\s+(\d+)\/(\d+)\)/i);
+          if (pctOnlyMatch || fragMatch) {
+            let progress = lastProgress;
+            if (pctOnlyMatch) {
+              progress = Math.min(100, Math.max(0, parseFloat(pctOnlyMatch[1])));
+            } else if (fragMatch) {
+              const cur = parseInt(fragMatch[1], 10);
+              const tot = parseInt(fragMatch[2], 10);
+              if (tot > 0) progress = Math.min(100, Math.round((cur / tot) * 100));
+            }
+            lastProgress = progress;
+            params.onProgress({
+              progress,
+              downloadedBytes: 0,
+              totalBytes: 0,
+              speedBps: 0,
+              filePath: lastFilePath || undefined
+            });
+          }
+        }
+      };
+
+      const handleStderrChunk = (raw: Buffer) => {
+        const text = raw.toString('utf8');
+        stderrText += text;
+        if (stderrText.length > 2000) {
+          stderrText = stderrText.slice(-2000);
         }
 
-        const alreadyMatch = line.match(/\[download\]\s+(.+?)\s+has already been downloaded/);
-        if (alreadyMatch) {
-          lastFilePath = alreadyMatch[1].trim();
+        const durMatch = text.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+        if (durMatch) {
+          ffmpegDurationSec = parseHmsToSeconds(durMatch[1], durMatch[2], durMatch[3]);
         }
 
-        const mergeMatch = line.match(/\[Merger\] Merging formats into "(.+)"/);
-        if (mergeMatch) {
-          lastFilePath = mergeMatch[1].trim();
-        }
+        const lines = text.split(/[\r\n]+/);
+        for (const line of lines) {
+          const timeMatch = line.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/);
+          const sizeMatch = line.match(/size=\s*(\d+)\s*([KMG]?i?B)/i);
+          if (!timeMatch && !sizeMatch) continue;
 
-        const progMatch = line.match(
-          /\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)([KMG]?i?B)(?:\s+at\s+([\d.]+)([KMG]?i?B)\/s)?/i
-        );
-        if (progMatch) {
-          const progress = Math.min(100, Math.max(0, parseFloat(progMatch[1])));
-          const totalBytes = parseSizeToBytes(progMatch[2], progMatch[3]);
-          const downloadedBytes = (totalBytes * progress) / 100;
-          const speedBps =
-            progMatch[4] && progMatch[5] ? parseSizeToBytes(progMatch[4], progMatch[5]) : 0;
-
+          const downloadedBytes = sizeMatch ? parseSizeToBytes(sizeMatch[1], sizeMatch[2]) : 0;
+          let progress = lastProgress;
+          if (timeMatch && ffmpegDurationSec > 0) {
+            const curSec = parseHmsToSeconds(timeMatch[1], timeMatch[2], timeMatch[3]);
+            progress = Math.min(99, Math.max(lastProgress, Math.round((curSec / ffmpegDurationSec) * 100)));
+          }
+          lastProgress = progress;
           params.onProgress({
             progress,
             downloadedBytes,
-            totalBytes,
-            speedBps,
+            totalBytes: 0,
+            speedBps: 0,
             filePath: lastFilePath || undefined
           });
         }
-      }
-    };
+      };
 
-    child.stdout?.on('data', handleChunk);
-    child.stderr?.on('data', (chunk: Buffer) => {
-      stderrText += chunk.toString('utf8');
-      if (stderrText.length > 2000) {
-        stderrText = stderrText.slice(-2000);
-      }
-    });
+      child.stdout?.on('data', handleStdoutChunk);
+      child.stderr?.on('data', handleStderrChunk);
 
-    child.on('error', (err) => {
-      reject(new Error(`yt-dlp 실행 실패 (${ytdlpBin}): ${err.message}`));
-    });
+      child.on('error', (err) => {
+        cleanupCookies();
+        reject(new Error(`yt-dlp 실행 실패 (${ytdlpBin}): ${err.message}`));
+      });
 
-    child.on('close', (code) => {
-      if (canceled) {
-        reject(new Error('Download canceled'));
-        return;
-      }
-      if (code === 0) {
-        resolve(lastFilePath || params.destDir);
-      } else {
-        const rawErr = stderrText.trim();
-        if (/Unsupported URL/i.test(rawErr)) {
-          reject(
-            new Error(
-              '이 페이지는 직접 추출을 지원하지 않습니다. 브라우저의 [미디어] 패널 새로고침(↻) 또는 [지정 추출]을 이용해 주세요.'
-            )
-          );
+      child.on('close', (code) => {
+        cleanupCookies();
+        if (canceled) {
+          reject(new Error('Download canceled'));
           return;
         }
-        reject(new Error(rawErr || `yt-dlp 종료 코드 ${code}`));
-      }
+        if (code === 0) {
+          resolve(lastFilePath || params.destDir);
+        } else {
+          const rawErr = stderrText.trim();
+          if (/Unsupported URL/i.test(rawErr)) {
+            reject(
+              new Error(
+                '이 페이지는 직접 추출을 지원하지 않습니다. 브라우저의 [미디어] 패널 새로고침(↻) 또는 [지정 추출]을 이용해 주세요.'
+              )
+            );
+            return;
+          }
+          reject(new Error(rawErr || `yt-dlp 종료 코드 ${code}`));
+        }
+      });
     });
-  });
+  })();
 
   return {
     promise,
     cancel: () => {
       canceled = true;
       child?.kill('SIGTERM');
+      cleanupCookies();
     }
   };
 }

@@ -120,15 +120,7 @@ function createWindow(): void {
 
   downloadManager = new DownloadManager(mainWindow);
   appUpdater = new AppUpdater(mainWindow);
-  browserManager = new BrowserManager(mainWindow, (items) => {
-    for (const item of items) {
-      downloadManager?.startDownload({
-        url: item.url,
-        mediaType: item.type,
-        referer: item.pageUrl
-      });
-    }
-  });
+  browserManager = new BrowserManager(mainWindow);
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show();
@@ -284,6 +276,15 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('browser:set-element-picker', (_e, tabId: string, enabled: boolean) =>
     browserManager?.setElementPicker(tabId, enabled)
+  );
+  ipcMain.handle('browser:list-iframes', (_e, tabId: string) =>
+    browserManager ? browserManager.listIframes(tabId) : []
+  );
+  ipcMain.handle('browser:scan-iframe-media', (_e, tabId: string, frameId: number) =>
+    browserManager ? browserManager.scanIframeMedia(tabId, frameId) : []
+  );
+  ipcMain.handle('browser:get-page-info', (_e, tabId: string, frameId?: number) =>
+    browserManager ? browserManager.getPageInfo(tabId, frameId) : null
   );
   ipcMain.handle('browser:get-media', (_e, tabId: string) =>
     browserManager ? browserManager.getDetectedMedia(tabId) : []

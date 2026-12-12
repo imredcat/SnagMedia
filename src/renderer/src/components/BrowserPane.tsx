@@ -18,13 +18,18 @@ import {
   Square,
   CornerDownLeft,
   ClipboardPaste,
-  Camera
+  Camera,
+  MousePointerClick,
+  Layers,
+  Info
 } from 'lucide-react';
 import type {
   BookmarkItem,
   BrowserTabInfo,
   DetectedMediaItem,
   DownloadTask,
+  IframeInfo,
+  PageConnectionInfo,
   SniffedMediaType
 } from '@shared/types';
 import type { AppMessages } from '../i18n';
@@ -67,7 +72,18 @@ export default function BrowserPane({
   const [mediaMap, setMediaMap] = useState<Record<string, DetectedMediaItem[]>>({});
   const [filter, setFilter] = useState<MediaFilter>('all');
   const [panelOpen, setPanelOpen] = useState(true);
+  const [panelMode, setPanelMode] = useState<'media' | 'iframes' | 'page-info'>('media');
   const [bookmarkSidebarOpen, setBookmarkSidebarOpen] = useState(false);
+  const [pickerActive, setPickerActive] = useState(false);
+  const [pickerNotice, setPickerNotice] = useState<string | null>(null);
+  const [iframes, setIframes] = useState<IframeInfo[]>([]);
+  const [loadingIframes, setLoadingIframes] = useState(false);
+  const [selectedIframe, setSelectedIframe] = useState<IframeInfo | null>(null);
+  const [iframeMedia, setIframeMedia] = useState<DetectedMediaItem[]>([]);
+  const [iframeInfo, setIframeInfo] = useState<PageConnectionInfo | null>(null);
+  const [loadingIframeMedia, setLoadingIframeMedia] = useState(false);
+  const [pageInfo, setPageInfo] = useState<PageConnectionInfo | null>(null);
+  const [loadingPageInfo, setLoadingPageInfo] = useState(false);
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [startedId, setStartedId] = useState<string | null>(null);
@@ -120,6 +136,33 @@ export default function BrowserPane({
       });
     });
 
+    const unsubPicker = window.snagmedia.onPickerStateChanged(
+      ({ tabId, active, pickedCount, pickedItems }) => {
+        setPickerActive(active);
+        if (!active && typeof pickedCount === 'number') {
+          setPickerNotice(
+            pickedCount > 0 ? t.browser.elementPickedCount(pickedCount) : t.browser.elementPickEmpty
+          );
+          setTimeout(() => setPickerNotice(null), 2500);
+          if (pickedCount > 0) {
+            if (pickedItems && pickedItems.length > 0) {
+              setMediaMap((prev) => {
+                const existing = prev[tabId] ?? [];
+                const pickedUrls = new Set(pickedItems.map((item) => item.url));
+                const rest = existing.filter((item) => !pickedUrls.has(item.url));
+                return {
+                  ...prev,
+                  [tabId]: [...pickedItems, ...rest]
+                };
+              });
+            }
+            setPanelMode('media');
+            setPanelOpen(true);
+          }
+        }
+      }
+    );
+
     const unsubCaptureState = window.snagmedia.onCaptureStateChanged(({ mode, error }) => {
       setCaptureMode(mode);
       if (error) {
@@ -137,6 +180,7 @@ export default function BrowserPane({
     return () => {
       unsubTabs();
       unsubMedia();
+      unsubPicker();
       unsubCaptureState();
       unsubCaptureDone();
     };
@@ -287,10 +331,23 @@ export default function BrowserPane({
 
   // Load existing detected media when switching tabs or navigating
   useEffect(() => {
-    if (!activeTabId) return;
+    setPickerActive(false);
+    setSelectedIframe(null);
+    setIframeMedia([]);
+    setIframeInfo(null);
+    if (!activeTabId) {
+      setIframes([]);
+      setPageInfo(null);
+      return;
+    }
     window.snagmedia.getDetectedMedia(activeTabId).then((items) => {
       setMediaMap((prev) => ({ ...prev, [activeTabId]: items }));
     });
+    if (panelOpen && panelMode === 'iframes') {
+      void loadIframes(activeTabId);
+    } else if (panelOpen && panelMode === 'page-info') {
+      void loadPageInfo(activeTabId);
+    }
   }, [activeTabId, activeTab?.url]);
 
   // Sync WebContentsView bounds with the host div
@@ -351,11 +408,14 @@ export default function BrowserPane({
     }
   };
 
-  const handleCopyUrl = async (item: DetectedMediaItem) => {
-    await navigator.clipboard.writeText(item.url);
-    setCopiedId(item.id);
-    setTimeout(() => setCopiedId((curr) => (curr === item.id ? null : curr)), 1200);
+  const handleCopyText = async (key: string, text: string) => {
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    setCopiedId(key);
+    setTimeout(() => setCopiedId((curr) => (curr === key ? null : curr)), 1200);
   };
+
+  const handleCopyUrl = (item: DetectedMediaItem) => handleCopyText(item.id, item.url);
 
   const handleDownloadMedia = async (item: DetectedMediaItem, audioOnly = false) => {
     await window.snagmedia.startDownload({
@@ -401,6 +461,183 @@ export default function BrowserPane({
     } finally {
       setScanningDom(false);
     }
+  };
+
+  const loadIframes = async (tabId: string) => {
+    setLoadingIframes(true);
+    try {
+      const list = await window.snagmedia.listIframes(tabId);
+      setIframes(list);
+    } finally {
+      setLoadingIframes(false);
+    }
+  };
+
+  const handleToggleIframePanel = () => {
+    if (panelOpen && panelMode === 'iframes') {
+      setPanelOpen(false);
+      return;
+    }
+    setPanelMode('iframes');
+    setPanelOpen(true);
+    setSelectedIframe(null);
+    setIframeMedia([]);
+    if (activeTabId) {
+      void loadIframes(activeTabId);
+    }
+  };
+
+  const handleToggleMediaPanel = () => {
+    if (panelOpen && panelMode === 'media') {
+      setPanelOpen(false);
+      return;
+    }
+    setPanelMode('media');
+    setPanelOpen(true);
+  };
+
+  const loadPageInfo = async (tabId: string) => {
+    setLoadingPageInfo(true);
+    try {
+      const info = await window.snagmedia.getPageInfo(tabId);
+      setPageInfo(info);
+    } finally {
+      setLoadingPageInfo(false);
+    }
+  };
+
+  const handleTogglePageInfoPanel = () => {
+    if (panelOpen && panelMode === 'page-info') {
+      setPanelOpen(false);
+      return;
+    }
+    setPanelMode('page-info');
+    setPanelOpen(true);
+    if (activeTabId) {
+      void loadPageInfo(activeTabId);
+    }
+  };
+
+  const handleSelectIframe = async (frame: IframeInfo) => {
+    if (!activeTabId) return;
+    setSelectedIframe(frame);
+    setIframeInfo(null);
+    setLoadingIframeMedia(true);
+    try {
+      const [items, info] = await Promise.all([
+        window.snagmedia.scanIframeMedia(activeTabId, frame.frameId),
+        window.snagmedia.getPageInfo(activeTabId, frame.frameId)
+      ]);
+      setIframeMedia(items);
+      setIframeInfo(info);
+    } finally {
+      setLoadingIframeMedia(false);
+    }
+  };
+
+  const renderConnectionInfo = (
+    info: PageConnectionInfo | null,
+    prefix: string,
+    includeUrl: boolean
+  ) => {
+    if (!info) return null;
+    const rows: Array<{ key: string; label: string; value: string }> = [
+      ...(includeUrl ? [{ key: `${prefix}-url`, label: 'URL', value: info.url }] : []),
+      { key: `${prefix}-ref`, label: t.browser.refererLabel, value: info.referer },
+      { key: `${prefix}-cookie`, label: t.browser.cookieLabel(info.cookieCount), value: info.cookie }
+    ];
+    return (
+      <div className="connection-info-list">
+        {rows.map((row) => (
+          <div key={row.key} className="connection-info-card">
+            <div className="connection-info-head">
+              <span className="connection-info-label">{row.label}</span>
+              {row.value && (
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => void handleCopyText(row.key, row.value)}
+                >
+                  <Copy size={11} />
+                  <span>{copiedId === row.key ? t.browser.copied : t.browser.copyUrl}</span>
+                </button>
+              )}
+            </div>
+            <div className="connection-info-value" title={row.value || undefined}>
+              {row.value || t.browser.noneLabel}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const renderMediaItem = (item: DetectedMediaItem) => {
+    const task = downloads.find((d) => d.url === item.url);
+    return (
+      <div key={item.id} className="sniffer-item">
+        <div className="sniffer-item-top">
+          <span className={`badge badge-${item.type}`}>{item.type}</span>
+          <span className="sniffer-filename" title={item.url}>
+            {item.filename}
+          </span>
+        </div>
+        <div className="sniffer-item-meta">
+          <span>
+            {item.source === 'dom' ? t.browser.sourceDom : t.browser.sourceNet} · {item.mimeType}
+          </span>
+          {item.size ? <span>{formatBytes(item.size)}</span> : null}
+        </div>
+        <div className="sniffer-item-actions">
+          <button className="mini-btn" onClick={() => handleCopyUrl(item)}>
+            <Copy size={12} />
+            <span>{copiedId === item.id ? t.browser.copied : t.browser.copyUrl}</span>
+          </button>
+
+          {(item.type === 'video' || item.type === 'stream') &&
+            task?.status !== 'completed' && (
+              <button
+                className="mini-btn"
+                disabled={task?.status === 'downloading'}
+                onClick={() => handleDownloadMedia(item, true)}
+              >
+                <Music size={12} />
+                <span>MP3</span>
+              </button>
+            )}
+
+          {task?.status === 'completed' && task.filePath ? (
+            <button
+              className="mini-btn mini-btn-play"
+              onClick={() => onPlayDownloaded(task)}
+            >
+              <Play size={12} />
+              <span>{t.browser.playView}</span>
+            </button>
+          ) : (
+            <button
+              className="mini-btn mini-btn-primary"
+              disabled={task?.status === 'downloading'}
+              onClick={() => handleDownloadMedia(item)}
+              title={task?.status === 'error' ? task.error : undefined}
+            >
+              <Download size={12} />
+              <span>
+                {task?.status === 'downloading'
+                  ? task.progress > 0
+                    ? `${task.progress}%`
+                    : task.downloadedBytes > 0
+                      ? formatBytes(task.downloadedBytes)
+                      : '0%'
+                  : startedId === item.id
+                    ? t.browser.started
+                    : t.browser.download}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
   };
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -539,6 +776,17 @@ export default function BrowserPane({
             />
             <button
               type="button"
+              className={`url-bookmark-btn ${panelOpen && panelMode === 'page-info' ? 'bookmark-btn-active' : ''}`}
+              disabled={!activeTab?.url}
+              onClick={handleTogglePageInfoPanel}
+              aria-pressed={panelOpen && panelMode === 'page-info'}
+              aria-label={t.browser.pageInfoBtnTitle}
+              title={t.browser.pageInfoBtnTitle}
+            >
+              <Info size={14} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               className={`url-bookmark-btn ${isBookmarked ? 'bookmark-btn-active' : ''}`}
               disabled={!activeTab?.url}
               onClick={handleToggleBookmark}
@@ -602,12 +850,33 @@ export default function BrowserPane({
             </span>
           </button>
           <button
+            type="button"
+            className={`text-btn ${pickerActive ? 'text-btn-active' : ''}`}
+            disabled={!activeTabId}
+            onClick={() => activeTabId && window.snagmedia.setElementPicker(activeTabId, !pickerActive)}
+            title={t.browser.elementPickTitle}
+          >
+            <MousePointerClick size={14} aria-hidden="true" />
+            <span>
+              {pickerNotice ?? (pickerActive ? t.browser.elementPicking : t.browser.elementPick)}
+            </span>
+          </button>
+          <button
             className="text-btn"
             disabled={!activeTab?.url}
             onClick={handleDownloadCurrentPage}
           >
             <Download size={14} />
             <span>{t.browser.pageExtract}</span>
+          </button>
+          <button
+            type="button"
+            className={`text-btn ${panelOpen && panelMode === 'iframes' ? 'text-btn-active' : ''}`}
+            disabled={!activeTabId}
+            onClick={handleToggleIframePanel}
+          >
+            <Layers size={14} aria-hidden="true" />
+            <span>{t.browser.iframeListBtn}</span>
           </button>
           <button
             type="button"
@@ -633,10 +902,14 @@ export default function BrowserPane({
             </span>
           </button>
           <button
-            className={`text-btn ${panelOpen ? 'text-btn-active' : ''}`}
-            onClick={() => setPanelOpen((v) => !v)}
+            className={`text-btn ${panelOpen && panelMode === 'media' ? 'text-btn-active' : ''}`}
+            onClick={handleToggleMediaPanel}
           >
-            {panelOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}
+            {panelOpen && panelMode === 'media' ? (
+              <PanelRightClose size={14} />
+            ) : (
+              <PanelRightOpen size={14} />
+            )}
             <span>{t.browser.mediaBtn(currentMedia.length)}</span>
           </button>
         </div>
@@ -715,7 +988,7 @@ export default function BrowserPane({
           )}
         </div>
 
-        {panelOpen && (
+        {panelOpen && panelMode === 'media' && (
           <aside className="sniffer-panel">
             <div className="sniffer-header">
               <div className="sniffer-filters">
@@ -765,76 +1038,181 @@ export default function BrowserPane({
             </div>
 
             <div className="sniffer-list">
-              {filteredMedia.map((item) => {
-                const task = downloads.find((d) => d.url === item.url);
-                return (
-                  <div key={item.id} className="sniffer-item">
-                    <div className="sniffer-item-top">
-                      <span className={`badge badge-${item.type}`}>{item.type}</span>
-                      <span className="sniffer-filename" title={item.url}>
-                        {item.filename}
-                      </span>
-                    </div>
-                    <div className="sniffer-item-meta">
-                      <span>
-                        {item.source === 'dom' ? t.browser.sourceDom : t.browser.sourceNet} · {item.mimeType}
-                      </span>
-                      {item.size ? <span>{formatBytes(item.size)}</span> : null}
-                    </div>
-                    <div className="sniffer-item-actions">
-                      <button
-                        className="mini-btn"
-                        onClick={() => handleCopyUrl(item)}
-                      >
-                        <Copy size={12} />
-                        <span>{copiedId === item.id ? t.browser.copied : t.browser.copyUrl}</span>
-                      </button>
-
-                      {(item.type === 'video' || item.type === 'stream') &&
-                        task?.status !== 'completed' && (
-                          <button
-                            className="mini-btn"
-                            disabled={task?.status === 'downloading'}
-                            onClick={() => handleDownloadMedia(item, true)}
-                          >
-                            <Music size={12} />
-                            <span>MP3</span>
-                          </button>
-                        )}
-
-                      {task?.status === 'completed' && task.filePath ? (
-                        <button
-                          className="mini-btn mini-btn-play"
-                          onClick={() => onPlayDownloaded(task)}
-                        >
-                          <Play size={12} />
-                          <span>{t.browser.playView}</span>
-                        </button>
-                      ) : (
-                        <button
-                          className="mini-btn mini-btn-primary"
-                          disabled={task?.status === 'downloading'}
-                          onClick={() => handleDownloadMedia(item)}
-                        >
-                          <Download size={12} />
-                          <span>
-                            {task?.status === 'downloading'
-                              ? `${task.progress}%`
-                              : startedId === item.id
-                                ? t.browser.started
-                                : t.browser.download}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              {filteredMedia.map(renderMediaItem)}
               {filteredMedia.length === 0 && (
                 <div className="empty-state" style={{ whiteSpace: 'pre-line' }}>
                   {t.browser.emptyMedia}
                 </div>
               )}
+            </div>
+          </aside>
+        )}
+
+        {panelOpen && panelMode === 'iframes' && (
+          <aside className="sniffer-panel">
+            {selectedIframe === null ? (
+              <>
+                <div className="sniffer-header">
+                  <span className="iframe-panel-title">
+                    {t.browser.iframeListTitle(iframes.length)}
+                  </span>
+                  <div className="sniffer-header-actions">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      disabled={!activeTabId || loadingIframes}
+                      onClick={() => activeTabId && void loadIframes(activeTabId)}
+                      title={t.browser.iframeRefreshTitle}
+                      aria-label={t.browser.iframeRefreshTitle}
+                    >
+                      <RotateCw
+                        size={13}
+                        className={loadingIframes ? 'spin' : ''}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sniffer-list">
+                  {iframes.map((frame) => {
+                    let hostLabel = frame.url;
+                    try {
+                      if (frame.url) hostLabel = new URL(frame.url).hostname || frame.url;
+                    } catch {
+                      // Keep raw url
+                    }
+                    const displayTitle = frame.title || frame.name || hostLabel || 'iframe';
+                    const copyKey = `iframe-${frame.frameId}`;
+                    return (
+                      <div key={frame.frameId} className="iframe-item">
+                        <button
+                          type="button"
+                          className="iframe-item-select"
+                          onClick={() => void handleSelectIframe(frame)}
+                          title={frame.url}
+                        >
+                          <div className="iframe-item-top">
+                            <span className="iframe-item-title">{displayTitle}</span>
+                            {typeof frame.mediaCount === 'number' && (
+                              <span className="iframe-item-badge">
+                                {t.browser.iframeMediaCount(frame.mediaCount)}
+                              </span>
+                            )}
+                          </div>
+                          <span className="iframe-item-url">{frame.url || 'about:blank'}</span>
+                        </button>
+                        {frame.url && (
+                          <div className="iframe-item-actions">
+                            <button
+                              type="button"
+                              className="mini-btn"
+                              onClick={() => void handleCopyText(copyKey, frame.url)}
+                              title={frame.url}
+                            >
+                              <Copy size={12} />
+                              <span>{copiedId === copyKey ? t.browser.copied : t.browser.copyUrl}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {!loadingIframes && iframes.length === 0 && (
+                    <div className="empty-state">{t.browser.iframeEmpty}</div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="sniffer-header">
+                  <button
+                    type="button"
+                    className="iframe-back-btn"
+                    onClick={() => {
+                      setSelectedIframe(null);
+                      setIframeMedia([]);
+                      setIframeInfo(null);
+                    }}
+                  >
+                    <ArrowLeft size={13} aria-hidden="true" />
+                    <span>{t.browser.iframeBackToList}</span>
+                  </button>
+                  <div className="sniffer-header-actions">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      disabled={!activeTabId || loadingIframeMedia}
+                      onClick={() => void handleSelectIframe(selectedIframe)}
+                      title={t.browser.scanRefreshTitle}
+                      aria-label={t.browser.scanRefreshTitle}
+                    >
+                      <RotateCw
+                        size={13}
+                        className={loadingIframeMedia ? 'spin' : ''}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+                </div>
+                <div className="iframe-selected-banner" title={selectedIframe.url}>
+                  <span className="iframe-selected-banner-text">
+                    {selectedIframe.title || selectedIframe.name || selectedIframe.url || 'iframe'}
+                  </span>
+                  {selectedIframe.url && (
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() =>
+                        void handleCopyText(`iframe-sel-${selectedIframe.frameId}`, selectedIframe.url)
+                      }
+                      title={selectedIframe.url}
+                    >
+                      <Copy size={12} />
+                      <span>
+                        {copiedId === `iframe-sel-${selectedIframe.frameId}`
+                          ? t.browser.copied
+                          : t.browser.copyUrl}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="sniffer-list">
+                  {renderConnectionInfo(iframeInfo, `iframe-${selectedIframe.frameId}`, false)}
+                  {iframeMedia.map(renderMediaItem)}
+                  {!loadingIframeMedia && iframeMedia.length === 0 && (
+                    <div className="empty-state">{t.browser.iframeEmptyMedia}</div>
+                  )}
+                </div>
+              </>
+            )}
+          </aside>
+        )}
+
+        {panelOpen && panelMode === 'page-info' && (
+          <aside className="sniffer-panel">
+            <div className="sniffer-header">
+              <span className="iframe-panel-title">{t.browser.pageInfoTitle}</span>
+              <div className="sniffer-header-actions">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={!activeTabId || loadingPageInfo}
+                  onClick={() => activeTabId && void loadPageInfo(activeTabId)}
+                  title={t.browser.scanRefreshTitle}
+                  aria-label={t.browser.scanRefreshTitle}
+                >
+                  <RotateCw
+                    size={13}
+                    className={loadingPageInfo ? 'spin' : ''}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </div>
+            <div className="sniffer-list">
+              {renderConnectionInfo(pageInfo, 'page-info', true)}
             </div>
           </aside>
         )}
