@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type {
   AppSettings,
   BookmarkItem,
@@ -27,6 +27,7 @@ const api: SnagMediaAPI = {
   extractAudioFromVideo: (videoPath: string) =>
     ipcRenderer.invoke('media:extract-audio', videoPath),
   getPlatform: () => process.platform,
+  getPathForFile: (file: File) => webUtils.getPathForFile(file),
 
   listBookmarks: () => ipcRenderer.invoke('bookmarks:list'),
   addBookmark: (title: string, url: string) => ipcRenderer.invoke('bookmarks:add', title, url),
@@ -106,6 +107,12 @@ const api: SnagMediaAPI = {
   ) => ipcRenderer.invoke('media:export-edited-mp4', sourceVideoPath, wavBytes, segments),
   saveEditedImage: (bytes: Uint8Array, defaultFilename?: string) =>
     ipcRenderer.invoke('media:save-edited-image', bytes, defaultFilename),
+  processImageRgba: (rgba, width, height, params) =>
+    ipcRenderer.invoke('image:process-rgba', rgba, width, height, params),
+  floodFillRgba: (rgba, width, height, startX, startY, tolerance, fillRgba, mode) =>
+    ipcRenderer.invoke('image:flood-fill', rgba, width, height, startX, startY, tolerance, fillRgba, mode),
+  magicWandMask: (rgba, width, height, startX, startY, tolerance, global) =>
+    ipcRenderer.invoke('image:magic-wand', rgba, width, height, startX, startY, tolerance, global),
 
   startDownload: (request: DownloadRequest) => ipcRenderer.invoke('download:start', request),
   cancelDownload: (taskId: string) => ipcRenderer.invoke('download:cancel', taskId),

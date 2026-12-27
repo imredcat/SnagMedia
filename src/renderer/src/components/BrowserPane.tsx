@@ -385,7 +385,9 @@ export default function BrowserPane({
   const filteredMedia = useMemo(() => {
     if (filter === 'all') return currentMedia;
     if (filter === 'video') {
-      return currentMedia.filter((m) => m.type === 'video' || m.type === 'stream');
+      return currentMedia.filter(
+        (m) => m.type === 'video' || m.type === 'stream' || m.type === 'page'
+      );
     }
     return currentMedia.filter((m) => m.type === (filter as SniffedMediaType));
   }, [currentMedia, filter]);
@@ -423,6 +425,7 @@ export default function BrowserPane({
       filename: item.filename,
       mediaType: item.type,
       referer: activeTab?.url,
+      engine: item.type === 'page' || item.type === 'stream' ? 'ytdlp' : undefined,
       audioOnly
     });
     setStartedId(item.id);
@@ -594,7 +597,7 @@ export default function BrowserPane({
             <span>{copiedId === item.id ? t.browser.copied : t.browser.copyUrl}</span>
           </button>
 
-          {(item.type === 'video' || item.type === 'stream') &&
+          {(item.type === 'video' || item.type === 'stream' || item.type === 'page') &&
             task?.status !== 'completed' && (
               <button
                 className="mini-btn"

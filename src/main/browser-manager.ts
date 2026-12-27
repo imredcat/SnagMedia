@@ -266,7 +266,18 @@ export class BrowserManager {
 
         const inferDirectMediaType = (href) => {
           try {
-            const pathname = new URL(href).pathname.toLowerCase();
+            const parsed = new URL(href);
+            const host = parsed.hostname.toLowerCase();
+            const pathname = parsed.pathname.toLowerCase();
+            if (
+              ((host === 'youtube.com' || host.endsWith('.youtube.com')) &&
+                ((pathname === '/watch' && parsed.searchParams.has('v')) ||
+                  pathname.startsWith('/shorts/') ||
+                  pathname.startsWith('/live/'))) ||
+              (host === 'youtu.be' && pathname.length > 1)
+            ) {
+              return 'page';
+            }
             if (/\\.(m3u8|mpd)$/.test(pathname)) return 'stream';
             if (/\\.(mp4|webm|mkv|mov|m4v|flv)$/.test(pathname)) return 'video';
             if (/\\.(mp3|m4a|aac|ogg|wav|flac|opus)$/.test(pathname)) return 'audio';
@@ -275,10 +286,20 @@ export class BrowserManager {
         };
 
         const scanDoc = (docRoot) => {
+          const ancestorLink = docRoot.closest ? docRoot.closest('a[href]') : null;
+          if (ancestorLink && ancestorLink.href) {
+            const linkType = inferDirectMediaType(ancestorLink.href);
+            if (linkType) add(ancestorLink.href, linkType);
+          }
           const nodes = [docRoot, ...docRoot.querySelectorAll('*')];
           for (const el of nodes) {
             const tag = el.tagName;
             if (tag === 'IMG') {
+              const parentLink = el.closest ? el.closest('a[href]') : null;
+              if (parentLink && parentLink.href) {
+                const linkType = inferDirectMediaType(parentLink.href);
+                if (linkType) add(parentLink.href, linkType);
+              }
               const src =
                 el.currentSrc ||
                 el.src ||
@@ -292,7 +313,12 @@ export class BrowserManager {
               }
             } else if (tag === 'VIDEO') {
               const src = el.currentSrc || el.src || el.getAttribute('data-src');
-              if (src) add(src, src.includes('.m3u8') || src.includes('.mpd') ? 'stream' : 'video');
+              if (src && src.startsWith('http')) {
+                add(src, src.includes('.m3u8') || src.includes('.mpd') ? 'stream' : 'video');
+              } else {
+                const pageType = inferDirectMediaType(location.href);
+                if (pageType) add(location.href, pageType);
+              }
               if (el.poster) add(el.poster, 'image');
             } else if (tag === 'AUDIO') {
               const src = el.currentSrc || el.src || el.getAttribute('data-src');
@@ -337,6 +363,10 @@ export class BrowserManager {
         };
 
         scanDoc(root);
+        if (results.length === 0) {
+          const pageType = inferDirectMediaType(location.href);
+          if (pageType) add(location.href, pageType);
+        }
         return results;
       };
 
@@ -815,6 +845,9 @@ export class BrowserManager {
       tab.url = wc.getURL();
       tab.title = wc.getTitle() || tab.url;
       this.emitTabsUpdated();
+      if (/^https?:\/\//i.test(tab.url)) {
+        this.sniffer.scanDom(tab.id, wc).catch(() => {});
+      }
     });
 
     wc.on('page-title-updated', (_e, title) => {
@@ -830,6 +863,9 @@ export class BrowserManager {
     wc.on('did-navigate-in-page', (_e, url) => {
       tab.url = url;
       this.emitTabsUpdated();
+      if (/^https?:\/\//i.test(url)) {
+        this.sniffer.scanDom(tab.id, wc).catch(() => {});
+      }
     });
 
     wc.on('console-message', async (details) => {
@@ -903,7 +939,7 @@ export class BrowserManager {
                 url: item.url,
                 type: item.type,
                 mimeType:
-                  item.type === 'video'
+                  item.type === 'video' || item.type === 'page'
                     ? 'video/mp4'
                     : item.type === 'audio'
                       ? 'audio/mpeg'

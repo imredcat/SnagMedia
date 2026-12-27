@@ -321,6 +321,13 @@ export default function ExplorerPane(props: {
             <div
               key={entry.path}
               className="file-row"
+              draggable={!entry.isDir}
+              onDragStart={(e) => {
+                if (!entry.isDir) {
+                  e.dataTransfer.setData('text/snagmedia-path', entry.path);
+                  e.dataTransfer.effectAllowed = 'copy';
+                }
+              }}
               onDoubleClick={() => handleOpenEntry(entry)}
             >
               <EntryIcon type={entry.mediaType} />
@@ -410,6 +417,13 @@ export default function ExplorerPane(props: {
             <div
               key={entry.path}
               className="grid-card"
+              draggable={!entry.isDir}
+              onDragStart={(e) => {
+                if (!entry.isDir) {
+                  e.dataTransfer.setData('text/snagmedia-path', entry.path);
+                  e.dataTransfer.effectAllowed = 'copy';
+                }
+              }}
               onDoubleClick={() => handleOpenEntry(entry)}
             >
               <div className="grid-thumb">

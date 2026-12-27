@@ -321,6 +321,7 @@ export default function App() {
             onCloseTab={handleCloseEditorTab}
             onAddTab={(kind) => openEditorTab(kind, null)}
             onUpdateTabFile={handleUpdateEditorTabFile}
+            onOpenDroppedFile={(kind, path) => openEditorTab(kind, path)}
           />
         </div>
       </main>

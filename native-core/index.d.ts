@@ -24,6 +24,20 @@ export interface FileEntry {
 }
 /** Lists immediate entries of a directory for the file explorer. */
 export declare function listDirectory(dirPath: string): Promise<Array<FileEntry>>
+export interface ImageAdjustParams {
+  brightness: number
+  contrast: number
+  saturation: number
+  hue: number
+  exposure: number
+  sharpness: number
+  abstractLevel: number
+  curveLut?: Array<number>
+  filterId: string
+}
+export declare function processImageRgba(rgba: Buffer, width: number, height: number, params: ImageAdjustParams): Buffer
+export declare function floodFillRgba(rgba: Buffer, width: number, height: number, startX: number, startY: number, tolerance: number, fillRgba: Array<number>, mode: string): Buffer
+export declare function magicWandMask(rgba: Buffer, width: number, height: number, startX: number, startY: number, tolerance: number, global: boolean): Buffer
 export interface RecordEvent {
   kind: string
 }

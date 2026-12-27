@@ -34,6 +34,15 @@ function extractPathExtension(rawUrl: string): string {
 function deriveFilename(rawUrl: string, type: SniffedMediaType): string {
   try {
     const parsed = new URL(rawUrl);
+    if (type === 'page') {
+      const host = parsed.hostname.toLowerCase();
+      if (host.endsWith('youtube.com') || host === 'youtu.be') {
+        const v = parsed.searchParams.get('v');
+        if (v) return `youtube-${v}.mp4`;
+        const seg = parsed.pathname.split('/').filter(Boolean).pop();
+        if (seg) return `youtube-${seg}.mp4`;
+      }
+    }
     const segment = parsed.pathname.split('/').filter(Boolean).pop();
     if (segment && segment.length <= 120) {
       return decodeURIComponent(segment);
@@ -42,6 +51,19 @@ function deriveFilename(rawUrl: string, type: SniffedMediaType): string {
     // Fallback below
   }
   return `media-${type}-${Date.now()}`;
+}
+
+function isMediaSegmentChunk(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (host.endsWith('googlevideo.com') && parsed.pathname.includes('/videoplayback')) {
+      return true;
+    }
+  } catch {
+    // Ignore parse error
+  }
+  return false;
 }
 
 function classifyMedia(
@@ -99,6 +121,7 @@ export class MediaSniffer {
       const tabId = this.wcToTabId.get(details.webContentsId);
       if (!tabId) return;
       if (!details.url.startsWith('http://') && !details.url.startsWith('https://')) return;
+      if (isMediaSegmentChunk(details.url)) return;
 
       const contentTypeHeader = getHeader(details.responseHeaders, 'content-type');
       const contentLengthHeader = getHeader(details.responseHeaders, 'content-length');
@@ -167,13 +190,29 @@ export class MediaSniffer {
 
       const inferDirectMediaType = (href) => {
         try {
-          const pathname = new URL(href).pathname.toLowerCase();
+          const parsed = new URL(href);
+          const host = parsed.hostname.toLowerCase();
+          const pathname = parsed.pathname.toLowerCase();
+          if (
+            ((host === 'youtube.com' || host.endsWith('.youtube.com')) &&
+              ((pathname === '/watch' && parsed.searchParams.has('v')) ||
+                pathname.startsWith('/shorts/') ||
+                pathname.startsWith('/live/'))) ||
+            (host === 'youtu.be' && pathname.length > 1)
+          ) {
+            return { type: 'page', mime: 'video/mp4' };
+          }
           if (/\\.(m3u8|mpd)$/.test(pathname)) return { type: 'stream', mime: 'application/x-mpegurl' };
           if (/\\.(mp4|webm|mkv|mov|m4v|flv)$/.test(pathname)) return { type: 'video', mime: 'video/mp4' };
           if (/\\.(mp3|m4a|aac|ogg|wav|flac|opus)$/.test(pathname)) return { type: 'audio', mime: 'audio/mpeg' };
         } catch {}
         return null;
       };
+
+      const currentPageMedia = inferDirectMediaType(location.href);
+      if (currentPageMedia) {
+        push(location.href, currentPageMedia.type, currentPageMedia.mime);
+      }
 
       document.querySelectorAll('video, video source').forEach((el) => {
         const src = el.currentSrc || el.src || el.getAttribute('data-src');

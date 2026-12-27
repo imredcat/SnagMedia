@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, Music, Plus, X } from 'lucide-react';
 import AudioEditorPane from './AudioEditorPane';
+import FilePickerModal, { type FilePickerMode } from './FilePickerModal';
 import ImageEditorPane from './ImageEditorPane';
 import type { AppMessages } from '../i18n';
 
@@ -12,6 +14,19 @@ export interface EditorTabItem {
   title: string;
 }
 
+const IMAGE_DROP_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'svg']);
+const MEDIA_DROP_EXTS = new Set([
+  'mp3', 'm4a', 'wav', 'aac', 'ogg', 'flac', 'opus',
+  'mp4', 'webm', 'mov', 'mkv', 'avi', 'm4v'
+]);
+
+function classifyDroppedKind(path: string): EditorTabKind | null {
+  const ext = path.split('.').pop()?.toLowerCase() ?? '';
+  if (IMAGE_DROP_EXTS.has(ext)) return 'image';
+  if (MEDIA_DROP_EXTS.has(ext)) return 'audio';
+  return null;
+}
+
 export default function EditorPane({
   tabs,
   activeTabId,
@@ -19,7 +34,8 @@ export default function EditorPane({
   onSelectTab,
   onCloseTab,
   onAddTab,
-  onUpdateTabFile
+  onUpdateTabFile,
+  onOpenDroppedFile
 }: {
   tabs: EditorTabItem[];
   activeTabId: string | null;
@@ -28,9 +44,71 @@ export default function EditorPane({
   onCloseTab: (tabId: string) => void;
   onAddTab: (kind: EditorTabKind) => void;
   onUpdateTabFile: (tabId: string, filePath: string | null) => void;
+  onOpenDroppedFile?: (kind: EditorTabKind, filePath: string) => void;
 }) {
+  const [pickerTarget, setPickerTarget] = useState<{ tabId: string; mode: FilePickerMode } | null>(
+    null
+  );
+  const [isDragOver, setIsDragOver] = useState(false);
+  const prevTabIdsRef = useRef<Set<string>>(new Set(tabs.map((tab) => tab.id)));
+
+  useEffect(() => {
+    const prevIds = prevTabIdsRef.current;
+    const newlyAddedEmpty = tabs.find((tab) => !prevIds.has(tab.id) && !tab.filePath);
+    prevTabIdsRef.current = new Set(tabs.map((tab) => tab.id));
+    if (newlyAddedEmpty) {
+      setPickerTarget({
+        tabId: newlyAddedEmpty.id,
+        mode: newlyAddedEmpty.kind === 'image' ? 'image' : 'media'
+      });
+    }
+  }, [tabs]);
+
+  const handleDropFiles = (e: React.DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+
+    let droppedPath = e.dataTransfer.getData('text/snagmedia-path');
+    if (!droppedPath && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const f = e.dataTransfer.files[0];
+      try {
+        droppedPath = window.snagmedia.getPathForFile(f);
+      } catch {
+        droppedPath = (f as File & { path?: string }).path ?? '';
+      }
+    }
+    if (!droppedPath) return;
+
+    const kind = classifyDroppedKind(droppedPath);
+    if (!kind) return;
+
+    setPickerTarget(null);
+    const activeTab = tabs.find((tab) => tab.id === activeTabId);
+    if (activeTab && !activeTab.filePath && activeTab.kind === kind) {
+      onUpdateTabFile(activeTab.id, droppedPath);
+    } else if (onOpenDroppedFile) {
+      onOpenDroppedFile(kind, droppedPath);
+    } else if (activeTab) {
+      onUpdateTabFile(activeTab.id, droppedPath);
+    }
+  };
+
   return (
-    <section className="editor-container">
+    <section
+      className={`editor-container ${isDragOver ? 'is-drag-over' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        if (!isDragOver) setIsDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setIsDragOver(false);
+        }
+      }}
+      onDrop={handleDropFiles}
+    >
       <div className="browser-tabbar editor-tabbar">
         <div className="browser-tabs" role="tablist" aria-label="편집기 탭">
           {tabs.map((tab) => {
@@ -115,18 +193,32 @@ export default function EditorPane({
                 <AudioEditorPane
                   filePath={tab.filePath}
                   onSelectFilePath={(nextPath) => onUpdateTabFile(tab.id, nextPath)}
+                  onRequestPickFile={() => setPickerTarget({ tabId: tab.id, mode: 'media' })}
                 />
               ) : (
                 <ImageEditorPane
                   filePath={tab.filePath}
                   t={t}
                   onSelectFilePath={(nextPath) => onUpdateTabFile(tab.id, nextPath)}
+                  onRequestPickFile={() => setPickerTarget({ tabId: tab.id, mode: 'image' })}
                 />
               )}
             </div>
           ))
         )}
       </div>
+
+      <FilePickerModal
+        isOpen={Boolean(pickerTarget)}
+        mode={pickerTarget?.mode ?? 'media'}
+        onClose={() => setPickerTarget(null)}
+        onSelect={(selectedPath) => {
+          if (pickerTarget) {
+            onUpdateTabFile(pickerTarget.tabId, selectedPath);
+          }
+          setPickerTarget(null);
+        }}
+      />
     </section>
   );
 }

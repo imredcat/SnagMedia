@@ -9,16 +9,23 @@ function isVideoFile(path) {
     const ext = path.split('.').pop()?.toLowerCase() ?? '';
     return VIDEO_EXTS.has(ext);
 }
-function mapTimelineToSource(timelineSec, segments) {
+function mapTimelineToSourceWithIndex(timelineSec, segments) {
     let acc = 0;
-    for (const seg of segments) {
+    for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
         const len = seg.end - seg.start;
         if (timelineSec <= acc + len) {
-            return seg.start + Math.max(0, timelineSec - acc);
+            return { srcTime: seg.start + Math.max(0, timelineSec - acc), segIndex: i };
         }
         acc += len;
     }
-    return segments.length > 0 ? segments[segments.length - 1].end : timelineSec;
+    return {
+        srcTime: segments.length > 0 ? segments[segments.length - 1].end : timelineSec,
+        segIndex: Math.max(0, segments.length - 1)
+    };
+}
+function mapTimelineToSource(timelineSec, segments) {
+    return mapTimelineToSourceWithIndex(timelineSec, segments).srcTime;
 }
 function trimVideoSegments(segments, keepStart, keepEnd) {
     const result = [];
@@ -121,7 +128,7 @@ function audioBufferToWav(buffer) {
     }
     return new Uint8Array(out);
 }
-export default function AudioEditorPane({ filePath, onSelectFilePath }) {
+export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestPickFile }) {
     const [buffer, setBuffer] = useState(null);
     const [videoSegments, setVideoSegments] = useState([]);
     const [undoStack, setUndoStack] = useState([]);
@@ -172,6 +179,9 @@ export default function AudioEditorPane({ filePath, onSelectFilePath }) {
                 // Ignore already stopped source
             }
             sourceNodeRef.current = null;
+        }
+        if (videoRef.current && !videoRef.current.paused) {
+            videoRef.current.pause();
         }
         setIsPlaying(false);
     };
@@ -311,13 +321,12 @@ export default function AudioEditorPane({ filePath, onSelectFilePath }) {
             ctx.fillText(label, alignedX, 14);
         }
     }, [buffer, selectionStart, selectionEnd, playheadSec]);
-    // Sync muted video element with current timeline playhead
+    // Sync muted video element only when paused/scrubbing (during playback, video.play() runs natively)
     useEffect(() => {
-        if (!isVideo || !videoRef.current || !buffer)
+        if (!isVideo || !videoRef.current || !buffer || isPlaying)
             return;
         const srcTime = mapTimelineToSource(playheadSec, videoSegments);
-        const threshold = isPlaying ? 0.25 : 0.02;
-        if (Math.abs(videoRef.current.currentTime - srcTime) > threshold) {
+        if (Math.abs(videoRef.current.currentTime - srcTime) > 0.02) {
             videoRef.current.currentTime = srcTime;
         }
     }, [isVideo, isPlaying, playheadSec, videoSegments, buffer]);
@@ -385,6 +394,12 @@ export default function AudioEditorPane({ filePath, onSelectFilePath }) {
         source.start(0, safeStart, safeEnd - safeStart);
         sourceNodeRef.current = source;
         setIsPlaying(true);
+        let lastSegIndex = mapTimelineToSourceWithIndex(safeStart, videoSegments).segIndex;
+        if (isVideo && videoRef.current) {
+            const initMapped = mapTimelineToSourceWithIndex(safeStart, videoSegments);
+            videoRef.current.currentTime = initMapped.srcTime;
+            videoRef.current.play().catch(() => { });
+        }
         const tick = () => {
             if (!sourceNodeRef.current)
                 return;
@@ -394,6 +409,19 @@ export default function AudioEditorPane({ filePath, onSelectFilePath }) {
                 stopPlayback();
                 setPlayheadSec(safeStart);
                 return;
+            }
+            if (isVideo && videoRef.current) {
+                const mapped = mapTimelineToSourceWithIndex(current, videoSegments);
+                if (mapped.segIndex !== lastSegIndex) {
+                    lastSegIndex = mapped.segIndex;
+                    videoRef.current.currentTime = mapped.srcTime;
+                }
+                else if (Math.abs(videoRef.current.currentTime - mapped.srcTime) > 0.35) {
+                    videoRef.current.currentTime = mapped.srcTime;
+                }
+                if (videoRef.current.paused) {
+                    videoRef.current.play().catch(() => { });
+                }
             }
             setPlayheadSec(current);
             rafRef.current = requestAnimationFrame(tick);
@@ -626,6 +654,10 @@ export default function AudioEditorPane({ filePath, onSelectFilePath }) {
         return Number((ratio * buffer.duration).toFixed(2));
     };
     const handlePickFile = async () => {
+        if (onRequestPickFile) {
+            onRequestPickFile();
+            return;
+        }
         const picked = await window.snagmedia.selectMediaFile();
         if (picked) {
             onSelectFilePath(picked);
@@ -640,7 +672,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath }) {
         return Number((ratio * buffer.duration).toFixed(2));
     };
     return (_jsxs("section", { className: "editor-pane", children: [_jsxs("div", { className: "editor-toolbar", children: [_jsxs("button", { type: "button", className: "text-btn", onClick: handlePickFile, children: [_jsx(FolderOpen, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uD3B8\uC9D1\uD560 \uD30C\uC77C \uC120\uD0DD" })] }), _jsx("span", { className: "editor-filename", title: filePath ?? '', children: filePath ? filePath.split(/[\\/]/).pop() : '선택된 파일 없음' }), _jsxs("div", { className: "editor-toolbar-right", children: [_jsxs("button", { type: "button", className: "text-btn", disabled: undoStack.length === 0 || Boolean(busyMessage), onClick: handleUndo, title: "\uC9C1\uC804 \uD3B8\uC9D1 \uC2E4\uD589 \uCDE8\uC18C", children: [_jsx(Undo2, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uC2E4\uD589 \uCDE8\uC18C" })] }), _jsxs("button", { type: "button", className: "text-btn", disabled: !buffer || Boolean(busyMessage), onClick: handleRevertOriginal, title: "\uCC98\uC74C \uBD88\uB7EC\uC628 \uC6D0\uBCF8 \uC624\uB514\uC624\uB85C \uBCF5\uC6D0", children: [_jsx(RotateCcw, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uC6D0\uBCF8 \uBCF5\uC6D0" })] }), _jsxs("button", { type: "button", className: "text-btn editor-save-btn", disabled: !buffer || Boolean(busyMessage), onClick: handleExportMp3, children: [_jsx(ArrowDownToLine, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "MP3\uB85C \uC800\uC7A5\uD558\uAE30" })] }), isVideo && (_jsxs("button", { type: "button", className: "text-btn editor-save-btn", disabled: !buffer || Boolean(busyMessage), onClick: handleExportMp4, children: [_jsx(Film, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "MP4\uB85C \uC800\uC7A5\uD558\uAE30" })] }))] })] }), !buffer ? (_jsxs("div", { className: "placeholder-pane", children: [_jsx(SlidersHorizontal, { size: 40, strokeWidth: 1.5, "aria-hidden": "true" }), _jsx("h2", { children: "\uC624\uB514\uC624 \u00B7 \uBE44\uB514\uC624 \uD3B8\uC9D1\uAE30" }), _jsx("p", { children: busyMessage ??
-                            '상단의 [편집할 파일 선택]을 누르거나 자동 녹음이 완료되면 이곳에서 바로 편집할 수 있습니다.' })] })) : (_jsxs("div", { className: "editor-body", children: [isVideo && filePath && (_jsx("div", { className: "editor-video-preview", children: _jsx("video", { ref: videoRef, className: "editor-video-el", src: toMediaUrl(filePath), muted: true, playsInline: true }) })), _jsxs("div", { className: "editor-waveform-card", children: [_jsx("canvas", { ref: canvasRef, className: "editor-waveform-canvas", width: 1000, height: 180, onPointerDown: (e) => {
+                            '상단의 [편집할 파일 선택]을 누르거나 자동 녹음이 완료되면 이곳에서 바로 편집할 수 있습니다.' })] })) : (_jsxs("div", { className: "editor-body", children: [isVideo && filePath && (_jsx("div", { className: "editor-video-preview", children: _jsx("video", { ref: videoRef, className: "editor-video-el", src: toMediaUrl(filePath), muted: true, playsInline: true }) })), _jsxs("div", { className: "editor-waveform-card", children: [_jsx("canvas", { ref: canvasRef, className: `editor-waveform-canvas ${isVideo ? 'is-compact' : ''}`, width: 1000, height: isVideo ? 84 : 160, onPointerDown: (e) => {
                                     e.currentTarget.setPointerCapture(e.pointerId);
                                     const sec = pointerToSec(e.clientX);
                                     dragStartSecRef.current = sec;

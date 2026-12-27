@@ -3,9 +3,12 @@ import { existsSync, renameSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join } from 'path';
 import {
   cancelNativeRecording,
+  floodFillRgba,
   getNativeInfo,
   getNativeRecordingStatus,
   listDirectory,
+  magicWandMask,
+  processImageRgba,
   sanitizeFilename,
   startNativeRecording,
   stopNativeRecordingAndSave
@@ -120,7 +123,19 @@ function createWindow(): void {
 
   downloadManager = new DownloadManager(mainWindow);
   appUpdater = new AppUpdater(mainWindow);
-  browserManager = new BrowserManager(mainWindow);
+  browserManager = new BrowserManager(mainWindow, (items) => {
+    const videoOrPageItems = items.filter(
+      (item) => item.type === 'page' || item.type === 'video' || item.type === 'stream'
+    );
+    for (const item of videoOrPageItems) {
+      downloadManager?.startDownload({
+        url: item.url,
+        mediaType: item.type,
+        referer: item.pageUrl,
+        engine: item.type === 'page' || item.type === 'stream' ? 'ytdlp' : undefined
+      });
+    }
+  });
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show();
@@ -380,6 +395,74 @@ function registerIpcHandlers(): void {
       }
       writeFileSync(res.filePath, Buffer.from(bytes));
       return { filePath: res.filePath, filename: basename(res.filePath) };
+    }
+  );
+
+  ipcMain.handle(
+    'image:process-rgba',
+    (
+      _e,
+      rgba: Uint8Array,
+      width: number,
+      height: number,
+      params: {
+        brightness: number;
+        contrast: number;
+        saturation: number;
+        hue: number;
+        exposure: number;
+        sharpness: number;
+        abstractLevel: number;
+        curveLut?: number[];
+        filterId: string;
+      }
+    ) => {
+      const out = processImageRgba(Buffer.from(rgba), width, height, params);
+      return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+    }
+  );
+
+  ipcMain.handle(
+    'image:flood-fill',
+    (
+      _e,
+      rgba: Uint8Array,
+      width: number,
+      height: number,
+      startX: number,
+      startY: number,
+      tolerance: number,
+      fillRgba: number[],
+      mode: string
+    ) => {
+      const out = floodFillRgba(
+        Buffer.from(rgba),
+        width,
+        height,
+        startX,
+        startY,
+        tolerance,
+        fillRgba,
+        mode
+      );
+      return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+    }
+  );
+
+  ipcMain.handle(
+    'image:magic-wand',
+    (
+      _e,
+      rgba: Uint8Array,
+      width: number,
+      height: number,
+      startX: number,
+      startY: number,
+      tolerance: number,
+      global: boolean
+    ) => {
+      const out = magicWandMask(Buffer.from(rgba), width, height, startX, startY, tolerance, global);
+      return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
     }
   );
 

@@ -133,7 +133,7 @@ export declare const MESSAGES: {
             readonly selectAll: "전체 선택";
             readonly deselectAll: "선택 해제";
             readonly deleteSelected: (n: number) => string;
-            readonly deleteAll: "모두 삭제";
+            readonly deleteAll: "목록 전체 삭제";
             readonly deleteWithFile: "파일도 함께 삭제";
             readonly directEngine: "직접 받기";
             readonly streamEngine: "스트림 추출";
@@ -366,7 +366,7 @@ export declare const MESSAGES: {
             readonly selectAll: "Select All";
             readonly deselectAll: "Deselect";
             readonly deleteSelected: (n: number) => string;
-            readonly deleteAll: "Delete All";
+            readonly deleteAll: "Clear All Items";
             readonly deleteWithFile: "Also delete file";
             readonly directEngine: "Direct";
             readonly streamEngine: "Stream";
@@ -599,7 +599,7 @@ export declare const MESSAGES: {
             readonly selectAll: "すべて選択";
             readonly deselectAll: "選択解除";
             readonly deleteSelected: (n: number) => string;
-            readonly deleteAll: "すべて削除";
+            readonly deleteAll: "リストをすべて削除";
             readonly deleteWithFile: "ファイルも削除";
             readonly directEngine: "直接取得";
             readonly streamEngine: "ストリーム抽出";
@@ -832,7 +832,7 @@ export declare const MESSAGES: {
             readonly selectAll: "Seleccionar todo";
             readonly deselectAll: "Deseleccionar";
             readonly deleteSelected: (n: number) => string;
-            readonly deleteAll: "Eliminar todo";
+            readonly deleteAll: "Eliminar toda la lista";
             readonly deleteWithFile: "Borrar archivo también";
             readonly directEngine: "Directo";
             readonly streamEngine: "Stream";

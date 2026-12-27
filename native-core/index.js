@@ -310,11 +310,14 @@ if (!nativeBinding) {
   throw new Error(`Failed to load native binding`)
 }
 
-const { cancelDownload, downloadFile, listDirectory, startNativeRecording, getNativeRecordingStatus, cancelNativeRecording, stopNativeRecordingAndSave, getNativeInfo, sanitizeFilename } = nativeBinding
+const { cancelDownload, downloadFile, listDirectory, processImageRgba, floodFillRgba, magicWandMask, startNativeRecording, getNativeRecordingStatus, cancelNativeRecording, stopNativeRecordingAndSave, getNativeInfo, sanitizeFilename } = nativeBinding
 
 module.exports.cancelDownload = cancelDownload
 module.exports.downloadFile = downloadFile
 module.exports.listDirectory = listDirectory
+module.exports.processImageRgba = processImageRgba
+module.exports.floodFillRgba = floodFillRgba
+module.exports.magicWandMask = magicWandMask
 module.exports.startNativeRecording = startNativeRecording
 module.exports.getNativeRecordingStatus = getNativeRecordingStatus
 module.exports.cancelNativeRecording = cancelNativeRecording

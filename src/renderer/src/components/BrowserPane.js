@@ -305,7 +305,7 @@ export default function BrowserPane({ isActive, downloads, t, onPlayDownloaded, 
         if (filter === 'all')
             return currentMedia;
         if (filter === 'video') {
-            return currentMedia.filter((m) => m.type === 'video' || m.type === 'stream');
+            return currentMedia.filter((m) => m.type === 'video' || m.type === 'stream' || m.type === 'page');
         }
         return currentMedia.filter((m) => m.type === filter);
     }, [currentMedia, filter]);
@@ -343,6 +343,7 @@ export default function BrowserPane({ isActive, downloads, t, onPlayDownloaded, 
             filename: item.filename,
             mediaType: item.type,
             referer: activeTab?.url,
+            engine: item.type === 'page' || item.type === 'stream' ? 'ytdlp' : undefined,
             audioOnly
         });
         setStartedId(item.id);
@@ -465,7 +466,7 @@ export default function BrowserPane({ isActive, downloads, t, onPlayDownloaded, 
     };
     const renderMediaItem = (item) => {
         const task = downloads.find((d) => d.url === item.url);
-        return (_jsxs("div", { className: "sniffer-item", children: [_jsxs("div", { className: "sniffer-item-top", children: [_jsx("span", { className: `badge badge-${item.type}`, children: item.type }), _jsx("span", { className: "sniffer-filename", title: item.url, children: item.filename })] }), _jsxs("div", { className: "sniffer-item-meta", children: [_jsxs("span", { children: [item.source === 'dom' ? t.browser.sourceDom : t.browser.sourceNet, " \u00B7 ", item.mimeType] }), item.size ? _jsx("span", { children: formatBytes(item.size) }) : null] }), _jsxs("div", { className: "sniffer-item-actions", children: [_jsxs("button", { className: "mini-btn", onClick: () => handleCopyUrl(item), children: [_jsx(Copy, { size: 12 }), _jsx("span", { children: copiedId === item.id ? t.browser.copied : t.browser.copyUrl })] }), (item.type === 'video' || item.type === 'stream') &&
+        return (_jsxs("div", { className: "sniffer-item", children: [_jsxs("div", { className: "sniffer-item-top", children: [_jsx("span", { className: `badge badge-${item.type}`, children: item.type }), _jsx("span", { className: "sniffer-filename", title: item.url, children: item.filename })] }), _jsxs("div", { className: "sniffer-item-meta", children: [_jsxs("span", { children: [item.source === 'dom' ? t.browser.sourceDom : t.browser.sourceNet, " \u00B7 ", item.mimeType] }), item.size ? _jsx("span", { children: formatBytes(item.size) }) : null] }), _jsxs("div", { className: "sniffer-item-actions", children: [_jsxs("button", { className: "mini-btn", onClick: () => handleCopyUrl(item), children: [_jsx(Copy, { size: 12 }), _jsx("span", { children: copiedId === item.id ? t.browser.copied : t.browser.copyUrl })] }), (item.type === 'video' || item.type === 'stream' || item.type === 'page') &&
                             task?.status !== 'completed' && (_jsxs("button", { className: "mini-btn", disabled: task?.status === 'downloading', onClick: () => handleDownloadMedia(item, true), children: [_jsx(Music, { size: 12 }), _jsx("span", { children: "MP3" })] })), task?.status === 'completed' && task.filePath ? (_jsxs("button", { className: "mini-btn mini-btn-play", onClick: () => onPlayDownloaded(task), children: [_jsx(Play, { size: 12 }), _jsx("span", { children: t.browser.playView })] })) : (_jsxs("button", { className: "mini-btn mini-btn-primary", disabled: task?.status === 'downloading', onClick: () => handleDownloadMedia(item), title: task?.status === 'error' ? task.error : undefined, children: [_jsx(Download, { size: 12 }), _jsx("span", { children: task?.status === 'downloading'
                                         ? task.progress > 0
                                             ? `${task.progress}%`

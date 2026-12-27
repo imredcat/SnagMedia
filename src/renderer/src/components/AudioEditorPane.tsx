@@ -27,16 +27,27 @@ function isVideoFile(path: string | null): boolean {
   return VIDEO_EXTS.has(ext);
 }
 
-function mapTimelineToSource(timelineSec: number, segments: VideoSegment[]): number {
+function mapTimelineToSourceWithIndex(
+  timelineSec: number,
+  segments: VideoSegment[]
+): { srcTime: number; segIndex: number } {
   let acc = 0;
-  for (const seg of segments) {
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
     const len = seg.end - seg.start;
     if (timelineSec <= acc + len) {
-      return seg.start + Math.max(0, timelineSec - acc);
+      return { srcTime: seg.start + Math.max(0, timelineSec - acc), segIndex: i };
     }
     acc += len;
   }
-  return segments.length > 0 ? segments[segments.length - 1].end : timelineSec;
+  return {
+    srcTime: segments.length > 0 ? segments[segments.length - 1].end : timelineSec,
+    segIndex: Math.max(0, segments.length - 1)
+  };
+}
+
+function mapTimelineToSource(timelineSec: number, segments: VideoSegment[]): number {
+  return mapTimelineToSourceWithIndex(timelineSec, segments).srcTime;
 }
 
 function trimVideoSegments(segments: VideoSegment[], keepStart: number, keepEnd: number): VideoSegment[] {
@@ -153,10 +164,12 @@ function audioBufferToWav(buffer: AudioBuffer): Uint8Array {
 
 export default function AudioEditorPane({
   filePath,
-  onSelectFilePath
+  onSelectFilePath,
+  onRequestPickFile
 }: {
   filePath: string | null;
   onSelectFilePath: (path: string) => void;
+  onRequestPickFile?: () => void;
 }) {
   const [buffer, setBuffer] = useState<AudioBuffer | null>(null);
   const [videoSegments, setVideoSegments] = useState<VideoSegment[]>([]);
@@ -211,6 +224,9 @@ export default function AudioEditorPane({
         // Ignore already stopped source
       }
       sourceNodeRef.current = null;
+    }
+    if (videoRef.current && !videoRef.current.paused) {
+      videoRef.current.pause();
     }
     setIsPlaying(false);
   };
@@ -357,12 +373,11 @@ export default function AudioEditorPane({
     }
   }, [buffer, selectionStart, selectionEnd, playheadSec]);
 
-  // Sync muted video element with current timeline playhead
+  // Sync muted video element only when paused/scrubbing (during playback, video.play() runs natively)
   useEffect(() => {
-    if (!isVideo || !videoRef.current || !buffer) return;
+    if (!isVideo || !videoRef.current || !buffer || isPlaying) return;
     const srcTime = mapTimelineToSource(playheadSec, videoSegments);
-    const threshold = isPlaying ? 0.25 : 0.02;
-    if (Math.abs(videoRef.current.currentTime - srcTime) > threshold) {
+    if (Math.abs(videoRef.current.currentTime - srcTime) > 0.02) {
       videoRef.current.currentTime = srcTime;
     }
   }, [isVideo, isPlaying, playheadSec, videoSegments, buffer]);
@@ -438,6 +453,13 @@ export default function AudioEditorPane({
     sourceNodeRef.current = source;
     setIsPlaying(true);
 
+    let lastSegIndex = mapTimelineToSourceWithIndex(safeStart, videoSegments).segIndex;
+    if (isVideo && videoRef.current) {
+      const initMapped = mapTimelineToSourceWithIndex(safeStart, videoSegments);
+      videoRef.current.currentTime = initMapped.srcTime;
+      videoRef.current.play().catch(() => {});
+    }
+
     const tick = () => {
       if (!sourceNodeRef.current) return;
       const elapsed = ctx.currentTime - playStartCtxTimeRef.current;
@@ -446,6 +468,18 @@ export default function AudioEditorPane({
         stopPlayback();
         setPlayheadSec(safeStart);
         return;
+      }
+      if (isVideo && videoRef.current) {
+        const mapped = mapTimelineToSourceWithIndex(current, videoSegments);
+        if (mapped.segIndex !== lastSegIndex) {
+          lastSegIndex = mapped.segIndex;
+          videoRef.current.currentTime = mapped.srcTime;
+        } else if (Math.abs(videoRef.current.currentTime - mapped.srcTime) > 0.35) {
+          videoRef.current.currentTime = mapped.srcTime;
+        }
+        if (videoRef.current.paused) {
+          videoRef.current.play().catch(() => {});
+        }
       }
       setPlayheadSec(current);
       rafRef.current = requestAnimationFrame(tick);
@@ -694,6 +728,10 @@ export default function AudioEditorPane({
   };
 
   const handlePickFile = async () => {
+    if (onRequestPickFile) {
+      onRequestPickFile();
+      return;
+    }
     const picked = await window.snagmedia.selectMediaFile();
     if (picked) {
       onSelectFilePath(picked);
@@ -790,9 +828,9 @@ export default function AudioEditorPane({
           <div className="editor-waveform-card">
             <canvas
               ref={canvasRef}
-              className="editor-waveform-canvas"
+              className={`editor-waveform-canvas ${isVideo ? 'is-compact' : ''}`}
               width={1000}
-              height={180}
+              height={isVideo ? 84 : 160}
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId);
                 const sec = pointerToSec(e.clientX);

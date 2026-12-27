@@ -1,3 +1,15 @@
+export interface ImageAdjustParams {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  hue: number;
+  exposure: number;
+  sharpness: number;
+  abstractLevel: number;
+  curveLut?: number[];
+  filterId: string;
+}
+
 export interface NativeRuntimeInfo {
   version: string;
   os: string;
@@ -13,7 +25,7 @@ export interface ExplorerFileEntry {
   mediaType: string;
 }
 
-export type SniffedMediaType = 'video' | 'audio' | 'image' | 'stream';
+export type SniffedMediaType = 'video' | 'audio' | 'image' | 'stream' | 'page';
 
 export interface DetectedMediaItem {
   id: string;
@@ -147,6 +159,7 @@ export interface SnagMediaAPI {
   getParentDir: (dirPath: string) => Promise<string>;
   extractAudioFromVideo: (videoPath: string) => Promise<string>;
   getPlatform: () => NodeJS.Platform;
+  getPathForFile: (file: File) => string;
 
   // Bookmarks
   listBookmarks: () => Promise<BookmarkItem[]>;
@@ -226,6 +239,31 @@ export interface SnagMediaAPI {
     bytes: Uint8Array,
     defaultFilename?: string
   ) => Promise<{ filePath: string; filename: string } | null>;
+  processImageRgba: (
+    rgba: Uint8Array,
+    width: number,
+    height: number,
+    params: ImageAdjustParams
+  ) => Promise<Uint8Array>;
+  floodFillRgba: (
+    rgba: Uint8Array,
+    width: number,
+    height: number,
+    startX: number,
+    startY: number,
+    tolerance: number,
+    fillRgba: number[],
+    mode: 'fill' | 'erase-flood' | 'erase-global'
+  ) => Promise<Uint8Array>;
+  magicWandMask: (
+    rgba: Uint8Array,
+    width: number,
+    height: number,
+    startX: number,
+    startY: number,
+    tolerance: number,
+    global: boolean
+  ) => Promise<Uint8Array>;
 
   // Downloads
   startDownload: (request: DownloadRequest) => Promise<DownloadTask>;

@@ -122,8 +122,11 @@ export default function DownloadsPane({
 
   const handleDirectDownload = async (e: React.FormEvent) => {
     e.preventDefault();
-    const url = directUrl.trim();
+    let url = directUrl.trim();
     if (!url) return;
+    if (!/^https?:\/\//i.test(url)) {
+      url = `https://${url}`;
+    }
     await window.snagmedia.startDownload({
       url,
       mediaType: audioOnly ? 'audio' : 'page',
@@ -146,23 +149,30 @@ export default function DownloadsPane({
             placeholder={t.downloads.urlPlaceholder}
           />
         </form>
-        <div className="download-format-toggle" role="group">
+        <div
+          className={`download-format-slider ${audioOnly ? 'is-audio' : 'is-video'}`}
+          role="radiogroup"
+          aria-label={`${t.downloads.videoMp4} / ${t.downloads.audioMp3}`}
+        >
+          <span className="download-format-slider-thumb" aria-hidden="true" />
           <button
             type="button"
-            className={`text-btn ${!audioOnly ? 'text-btn-active' : ''}`}
+            role="radio"
+            aria-checked={!audioOnly}
+            className={`download-format-option ${!audioOnly ? 'is-active' : ''}`}
             onClick={() => setAudioOnly(false)}
-            aria-pressed={!audioOnly}
           >
-            <Film size={14} aria-hidden="true" />
+            <Film size={13} aria-hidden="true" />
             <span>{t.downloads.videoMp4}</span>
           </button>
           <button
             type="button"
-            className={`text-btn ${audioOnly ? 'text-btn-active' : ''}`}
+            role="radio"
+            aria-checked={audioOnly}
+            className={`download-format-option ${audioOnly ? 'is-active' : ''}`}
             onClick={() => setAudioOnly(true)}
-            aria-pressed={audioOnly}
           >
-            <Music size={14} aria-hidden="true" />
+            <Music size={13} aria-hidden="true" />
             <span>{t.downloads.audioMp3}</span>
           </button>
         </div>
