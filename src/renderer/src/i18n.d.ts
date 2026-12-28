@@ -193,6 +193,7 @@ export declare const MESSAGES: {
             readonly collapse: "접기";
             readonly expand: "펼치기";
             readonly resizeDivider: "드래그하여 너비 조절";
+            readonly quickDirs: Record<string, string>;
         };
         readonly editor: {
             readonly audioTab: "오디오/비디오";
@@ -676,6 +677,7 @@ export declare const MESSAGES: {
             readonly collapse: "Collapse";
             readonly expand: "Expand";
             readonly resizeDivider: "Drag to resize";
+            readonly quickDirs: Record<string, string>;
         };
         readonly editor: {
             readonly audioTab: "Audio/Video";
@@ -1159,6 +1161,7 @@ export declare const MESSAGES: {
             readonly collapse: "折りたたむ";
             readonly expand: "展開する";
             readonly resizeDivider: "ドラッグして幅を調整";
+            readonly quickDirs: Record<string, string>;
         };
         readonly editor: {
             readonly audioTab: "音声/動画";
@@ -1642,6 +1645,7 @@ export declare const MESSAGES: {
             readonly collapse: "Contraer";
             readonly expand: "Expandir";
             readonly resizeDivider: "Arrastrar para redimensionar";
+            readonly quickDirs: Record<string, string>;
         };
         readonly editor: {
             readonly audioTab: "Audio/Vídeo";

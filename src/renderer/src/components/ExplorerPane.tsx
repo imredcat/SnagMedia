@@ -208,6 +208,14 @@ export default function ExplorerPane(props: {
     if (currentDir) await onNavigateDir(currentDir);
   };
 
+  const getQuickDirLabel = (label: string) => {
+    if (label === '다운로드') return t.explorer.quickDirs.downloads;
+    if (label === '바탕화면') return t.explorer.quickDirs.desktop;
+    if (label === '문서') return t.explorer.quickDirs.documents;
+    if (label === '홈') return t.explorer.quickDirs.home;
+    return label;
+  };
+
   const homeDir = quickDirs.find((d) => d.label === '홈') ?? quickDirs[0];
 
   return (
@@ -223,14 +231,14 @@ export default function ExplorerPane(props: {
               title={dir.path}
             >
               <FolderOpen size={14} color="#facc15" />
-              <span>{dir.label}</span>
+              <span>{getQuickDirLabel(dir.label)}</span>
             </button>
           ))}
         </div>
 
         <div className="tree-section-title">{t.explorer.folderTree}</div>
         <div className="tree-scroll">
-          {homeDir && renderTreeNode(homeDir.path, homeDir.label, 0)}
+          {homeDir && renderTreeNode(homeDir.path, getQuickDirLabel(homeDir.label), 0)}
         </div>
       </aside>
 

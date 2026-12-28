@@ -146,8 +146,19 @@ export default function ExplorerPane(props) {
         if (currentDir)
             await onNavigateDir(currentDir);
     };
+    const getQuickDirLabel = (label) => {
+        if (label === '다운로드')
+            return t.explorer.quickDirs.downloads;
+        if (label === '바탕화면')
+            return t.explorer.quickDirs.desktop;
+        if (label === '문서')
+            return t.explorer.quickDirs.documents;
+        if (label === '홈')
+            return t.explorer.quickDirs.home;
+        return label;
+    };
     const homeDir = quickDirs.find((d) => d.label === '홈') ?? quickDirs[0];
-    return (_jsxs("section", { className: "explorer-layout", children: [_jsxs("aside", { className: "explorer-tree-panel", style: { width: `${treeWidth}px` }, children: [_jsx("div", { className: "tree-section-title", children: t.explorer.quickMove }), _jsx("div", { className: "quick-dir-list", children: quickDirs.map((dir) => (_jsxs("button", { className: `quick-dir-item ${currentDir === dir.path ? 'active' : ''}`, onClick: () => onNavigateDir(dir.path), title: dir.path, children: [_jsx(FolderOpen, { size: 14, color: "#facc15" }), _jsx("span", { children: dir.label })] }, dir.path))) }), _jsx("div", { className: "tree-section-title", children: t.explorer.folderTree }), _jsx("div", { className: "tree-scroll", children: homeDir && renderTreeNode(homeDir.path, homeDir.label, 0) })] }), _jsx("div", { className: "tree-resizer", onPointerDown: (e) => {
+    return (_jsxs("section", { className: "explorer-layout", children: [_jsxs("aside", { className: "explorer-tree-panel", style: { width: `${treeWidth}px` }, children: [_jsx("div", { className: "tree-section-title", children: t.explorer.quickMove }), _jsx("div", { className: "quick-dir-list", children: quickDirs.map((dir) => (_jsxs("button", { className: `quick-dir-item ${currentDir === dir.path ? 'active' : ''}`, onClick: () => onNavigateDir(dir.path), title: dir.path, children: [_jsx(FolderOpen, { size: 14, color: "#facc15" }), _jsx("span", { children: getQuickDirLabel(dir.label) })] }, dir.path))) }), _jsx("div", { className: "tree-section-title", children: t.explorer.folderTree }), _jsx("div", { className: "tree-scroll", children: homeDir && renderTreeNode(homeDir.path, getQuickDirLabel(homeDir.label), 0) })] }), _jsx("div", { className: "tree-resizer", onPointerDown: (e) => {
                     e.preventDefault();
                     e.currentTarget.setPointerCapture(e.pointerId);
                     resizingRef.current = { startX: e.clientX, startWidth: treeWidth };

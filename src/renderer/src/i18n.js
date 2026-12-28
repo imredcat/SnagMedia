@@ -176,7 +176,13 @@ export const MESSAGES = {
             empty: '표시할 항목이 없습니다.',
             collapse: '접기',
             expand: '펼치기',
-            resizeDivider: '드래그하여 너비 조절'
+            resizeDivider: '드래그하여 너비 조절',
+            quickDirs: {
+                downloads: '다운로드',
+                desktop: '바탕화면',
+                documents: '문서',
+                home: '홈'
+            }
         },
         editor: {
             audioTab: '오디오/비디오',
@@ -665,7 +671,13 @@ export const MESSAGES = {
             empty: 'No items to display.',
             collapse: 'Collapse',
             expand: 'Expand',
-            resizeDivider: 'Drag to resize'
+            resizeDivider: 'Drag to resize',
+            quickDirs: {
+                downloads: 'Downloads',
+                desktop: 'Desktop',
+                documents: 'Documents',
+                home: 'Home'
+            }
         },
         editor: {
             audioTab: 'Audio/Video',
@@ -1154,7 +1166,13 @@ export const MESSAGES = {
             empty: '表示する項目がありません。',
             collapse: '折りたたむ',
             expand: '展開する',
-            resizeDivider: 'ドラッグして幅を調整'
+            resizeDivider: 'ドラッグして幅を調整',
+            quickDirs: {
+                downloads: 'ダウンロード',
+                desktop: 'デスクトップ',
+                documents: '書類',
+                home: 'ホーム'
+            }
         },
         editor: {
             audioTab: '音声/動画',
@@ -1643,7 +1661,13 @@ export const MESSAGES = {
             empty: 'No hay elementos para mostrar.',
             collapse: 'Contraer',
             expand: 'Expandir',
-            resizeDivider: 'Arrastrar para redimensionar'
+            resizeDivider: 'Arrastrar para redimensionar',
+            quickDirs: {
+                downloads: 'Descargas',
+                desktop: 'Escritorio',
+                documents: 'Documentos',
+                home: 'Inicio'
+            }
         },
         editor: {
             audioTab: 'Audio/Vídeo',

@@ -262,20 +262,32 @@ export default function FilePickerModal({
           <aside className="fp-pane fp-tree-pane">
             <div className="fp-pane-title">{t.filePicker.folders}</div>
             <div className="fp-tree-scroll">
-              {quickDirs.map((q) => (
-                <FolderTreeNode
-                  key={q.path}
-                  name={q.label}
-                  path={q.path}
-                  depth={0}
-                  selectedDir={selectedDir}
-                  expandedDirs={expandedDirs}
-                  childrenMap={childrenMap}
-                  expandSubfolderLabel={t.filePicker.expandSubfolder}
-                  onSelectDir={handleSelectDir}
-                  onToggleExpand={handleToggleExpand}
-                />
-              ))}
+              {quickDirs.map((q) => {
+                const label =
+                  q.label === '다운로드'
+                    ? t.explorer.quickDirs.downloads
+                    : q.label === '바탕화면'
+                      ? t.explorer.quickDirs.desktop
+                      : q.label === '문서'
+                        ? t.explorer.quickDirs.documents
+                        : q.label === '홈'
+                          ? t.explorer.quickDirs.home
+                          : q.label;
+                return (
+                  <FolderTreeNode
+                    key={q.path}
+                    name={label}
+                    path={q.path}
+                    depth={0}
+                    selectedDir={selectedDir}
+                    expandedDirs={expandedDirs}
+                    childrenMap={childrenMap}
+                    expandSubfolderLabel={t.filePicker.expandSubfolder}
+                    onSelectDir={handleSelectDir}
+                    onToggleExpand={handleToggleExpand}
+                  />
+                );
+              })}
             </div>
           </aside>
 
