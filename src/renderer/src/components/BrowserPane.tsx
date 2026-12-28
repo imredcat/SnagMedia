@@ -228,15 +228,15 @@ export default function BrowserPane({
     try {
       const saved = await window.snagmedia.stopNativeRecording(session.recordingTitle);
       if (saved.saved && saved.filePath) {
-        setRecordNotice(`저장됨: ${saved.filename}`);
+        setRecordNotice(t.browser.captureSaved(saved.filename));
         setTimeout(() => setRecordNotice(null), 3500);
         onRecordingSavedRef.current?.(saved.filePath);
       } else {
-        setRecordNotice('녹음 길이가 너무 짧아 저장하지 않았습니다');
+        setRecordNotice(t.browser.recordTooShort);
         setTimeout(() => setRecordNotice(null), 2500);
       }
     } catch (err) {
-      setRecordNotice(err instanceof Error ? `저장 실패: ${err.message}` : 'MP3 저장 실패');
+      setRecordNotice(t.browser.recordSaveFailed(err instanceof Error ? err.message : undefined));
       setTimeout(() => setRecordNotice(null), 3500);
     } finally {
       if (recordSessionRef.current === session) {
@@ -324,7 +324,7 @@ export default function BrowserPane({
       window.snagmedia.cancelNativeRecording().catch(() => {});
       setRecordMode('idle');
       setRecordSeconds(0);
-      setRecordNotice(err instanceof Error ? `녹음 시작 실패: ${err.message}` : '녹음 시작 실패');
+      setRecordNotice(t.browser.recordStartFailed(err instanceof Error ? err.message : undefined));
       setTimeout(() => setRecordNotice(null), 3000);
     }
   };
@@ -670,7 +670,7 @@ export default function BrowserPane({
         <div
           className="browser-tabs"
           role="tablist"
-          aria-label="브라우저 탭"
+          aria-label={t.browser.tabsAria}
         >
           {tabs.map((tab, index) => {
             const isTabActive = tab.id === activeTabId;
@@ -701,8 +701,8 @@ export default function BrowserPane({
                   type="button"
                   className="browser-tab-close"
                   onClick={() => window.snagmedia.closeTab(tab.id)}
-                  aria-label={`${tab.title || '새 탭'} 탭 닫기`}
-                  title="탭 닫기"
+                  aria-label={t.browser.closeTabAria(tab.title || t.browser.newTab)}
+                  title={t.browser.closeTabTitle}
                 >
                   <X size={12} aria-hidden="true" />
                 </button>
@@ -714,8 +714,8 @@ export default function BrowserPane({
           type="button"
           className="icon-btn"
           onClick={() => window.snagmedia.createTab()}
-          aria-label="새 탭 열기"
-          title="새 탭"
+          aria-label={t.browser.newTabAria}
+          title={t.browser.newTab}
         >
           <Plus size={14} aria-hidden="true" />
         </button>
@@ -727,8 +727,8 @@ export default function BrowserPane({
           className={`icon-btn ${bookmarkSidebarOpen ? 'bookmark-sidebar-toggle-active' : ''}`}
           aria-expanded={bookmarkSidebarOpen}
           aria-controls="bookmark-sidebar"
-          aria-label={bookmarkSidebarOpen ? '북마크 사이드바 닫기' : '북마크 사이드바 열기'}
-          title="북마크 목록"
+          aria-label={bookmarkSidebarOpen ? t.browser.bookmarkSidebarCloseAria : t.browser.bookmarkSidebarOpenAria}
+          title={t.browser.bookmarkListTitle}
           onClick={() => setBookmarkSidebarOpen((v) => !v)}
         >
           <Bookmark size={14} fill={bookmarkSidebarOpen ? 'currentColor' : 'none'} aria-hidden="true" />
@@ -740,8 +740,8 @@ export default function BrowserPane({
             className="icon-btn"
             disabled={!activeTab?.canGoBack}
             onClick={() => activeTabId && window.snagmedia.goBack(activeTabId)}
-            aria-label="뒤로 가기"
-            title="뒤로"
+            aria-label={t.browser.back}
+            title={t.browser.back}
           >
             <ArrowLeft size={14} aria-hidden="true" />
           </button>
@@ -750,8 +750,8 @@ export default function BrowserPane({
             className="icon-btn"
             disabled={!activeTab?.canGoForward}
             onClick={() => activeTabId && window.snagmedia.goForward(activeTabId)}
-            aria-label="앞으로 가기"
-            title="앞으로"
+            aria-label={t.browser.forward}
+            title={t.browser.forward}
           >
             <ArrowRight size={14} aria-hidden="true" />
           </button>
@@ -760,8 +760,8 @@ export default function BrowserPane({
             className="icon-btn"
             disabled={!activeTabId}
             onClick={() => activeTabId && window.snagmedia.reloadTab(activeTabId)}
-            aria-label="새로고침"
-            title="새로고침"
+            aria-label={t.browser.reload}
+            title={t.browser.reload}
           >
             <RotateCw size={14} className={activeTab?.isLoading ? 'spin' : ''} aria-hidden="true" />
           </button>
@@ -834,7 +834,7 @@ export default function BrowserPane({
             disabled={!activeTabId || recordMode === 'saving'}
             onClick={handleToggleAutoRecord}
             aria-pressed={recordMode !== 'idle'}
-            title="노래가 시작되면 자동으로 녹음을 시작하고 끝나면 MP3로 저장합니다"
+            title={t.browser.autoRecordHint}
           >
             {recordMode === 'recording' ? (
               <Square size={12} fill="currentColor" aria-hidden="true" />
@@ -923,7 +923,7 @@ export default function BrowserPane({
           <aside
             id="bookmark-sidebar"
             className="bookmark-sidebar"
-            aria-label="북마크 사이드바"
+            aria-label={t.browser.bookmarkSidebarAria}
           >
             <div className="bookmark-sidebar-header">
               <h2 className="bookmark-sidebar-title">
@@ -934,8 +934,8 @@ export default function BrowserPane({
                 type="button"
                 className="icon-btn bookmark-sidebar-close"
                 onClick={() => setBookmarkSidebarOpen(false)}
-                aria-label="북마크 사이드바 닫기"
-                title="닫기"
+                aria-label={t.browser.bookmarkSidebarCloseAria}
+                title={t.browser.close}
               >
                 <X size={14} aria-hidden="true" />
               </button>
@@ -969,8 +969,8 @@ export default function BrowserPane({
                       onClick={async () => {
                         setBookmarks(await window.snagmedia.removeBookmark(bm.id));
                       }}
-                      aria-label={`${bm.title} 북마크 삭제`}
-                      title="북마크 삭제"
+                      aria-label={t.browser.deleteBookmarkAria(bm.title)}
+                      title={t.browser.deleteBookmarkTitle}
                     >
                       <Trash2 size={13} aria-hidden="true" />
                     </button>

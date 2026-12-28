@@ -3551,6 +3551,51 @@ button {
   background: var(--bg);
 }
 
+.fp-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.fp-search-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.fp-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.fp-search-input::placeholder {
+  color: var(--muted);
+}
+
+.fp-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 4px;
+}
+
+.fp-search-clear:hover {
+  color: var(--text);
+  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
+}
+
 .fp-tree-scroll,
 .fp-list-scroll {
   flex: 1;

@@ -130,10 +130,10 @@ export const FONT_SIZE_OPTIONS = [
 ];
 
 export const FONT_OPTIONS = [
-  { label: '시스템 기본', value: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
-  { label: 'Apple SD 고딕', value: '"Apple SD Gothic Neo", sans-serif' },
-  { label: '나눔고딕 / 맑은 고딕', value: '"Nanum Gothic", "Malgun Gothic", sans-serif' },
-  { label: '명조 / 바탕', value: '"AppleMyungjo", "NanumMyungjo", Batang, serif' },
-  { label: '고정폭 (Mono)', value: '"SF Mono", Menlo, Consolas, monospace' },
-  { label: 'Impact (굵은 제목)', value: 'Impact, "Apple SD Gothic Neo", sans-serif' }
+  { labelKey: 'system' as const, value: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
+  { labelKey: 'appleSd' as const, value: '"Apple SD Gothic Neo", sans-serif' },
+  { labelKey: 'gothic' as const, value: '"Nanum Gothic", "Malgun Gothic", sans-serif' },
+  { labelKey: 'serif' as const, value: '"AppleMyungjo", "NanumMyungjo", Batang, serif' },
+  { labelKey: 'mono' as const, value: '"SF Mono", Menlo, Consolas, monospace' },
+  { labelKey: 'impact' as const, value: 'Impact, "Apple SD Gothic Neo", sans-serif' }
 ] as const;

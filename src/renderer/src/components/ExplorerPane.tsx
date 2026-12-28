@@ -133,7 +133,7 @@ export default function ExplorerPane(props: {
               e.stopPropagation();
               toggleTreeExpand(dirPath);
             }}
-            title={isExpanded ? '접기' : '펼치기'}
+            title={isExpanded ? t.explorer.collapse : t.explorer.expand}
           >
             {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           </button>
@@ -254,7 +254,7 @@ export default function ExplorerPane(props: {
           resizingRef.current = null;
           document.body.style.cursor = '';
         }}
-        title="드래그하여 너비 조절"
+        title={t.explorer.resizeDivider}
       />
 
       <div className="explorer-pane">

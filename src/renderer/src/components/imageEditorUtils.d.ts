@@ -23,21 +23,21 @@ export interface FilterPresetItem {
 export declare const PHOTO_FILTER_PRESETS: FilterPresetItem[];
 export declare const FONT_SIZE_OPTIONS: number[];
 export declare const FONT_OPTIONS: readonly [{
-    readonly label: "시스템 기본";
+    readonly labelKey: "system";
     readonly value: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif";
 }, {
-    readonly label: "Apple SD 고딕";
+    readonly labelKey: "appleSd";
     readonly value: "\"Apple SD Gothic Neo\", sans-serif";
 }, {
-    readonly label: "나눔고딕 / 맑은 고딕";
+    readonly labelKey: "gothic";
     readonly value: "\"Nanum Gothic\", \"Malgun Gothic\", sans-serif";
 }, {
-    readonly label: "명조 / 바탕";
+    readonly labelKey: "serif";
     readonly value: "\"AppleMyungjo\", \"NanumMyungjo\", Batang, serif";
 }, {
-    readonly label: "고정폭 (Mono)";
+    readonly labelKey: "mono";
     readonly value: "\"SF Mono\", Menlo, Consolas, monospace";
 }, {
-    readonly label: "Impact (굵은 제목)";
+    readonly labelKey: "impact";
     readonly value: "Impact, \"Apple SD Gothic Neo\", sans-serif";
 }];

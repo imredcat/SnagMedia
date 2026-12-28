@@ -1,7 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useMemo, useRef, useState } from 'react';
 import { buildCurveLut, DEFAULT_CURVE_POINTS } from './imageEditorUtils';
-export default function ToneCurveEditor({ points, onChange, onReset }) {
+export default function ToneCurveEditor({ points, t, onChange, onReset }) {
     const svgRef = useRef(null);
     const [draggingIdx, setDraggingIdx] = useState(null);
     const pathD = useMemo(() => {
@@ -37,7 +37,7 @@ export default function ToneCurveEditor({ points, onChange, onReset }) {
         }
         onChange(points.map((p, i) => (i === idx ? { x: nextValX, y: nextValY } : p)));
     };
-    return (_jsxs("div", { className: "ps-curve-box", children: [_jsxs("div", { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' }, children: [_jsx("span", { style: { fontSize: 11.5, fontWeight: 600 }, children: "\uD1A4 \uCEE4\uBE0C (RGB)" }), _jsx("button", { type: "button", className: "mini-btn", onClick: () => onReset(), title: "\uCEE4\uBE0C \uCD08\uAE30\uD654", children: "\uCD08\uAE30\uD654" })] }), _jsxs("svg", { ref: svgRef, viewBox: "0 0 200 120", className: "ps-curve-svg", onPointerMove: (e) => {
+    return (_jsxs("div", { className: "ps-curve-box", children: [_jsxs("div", { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' }, children: [_jsx("span", { style: { fontSize: 11.5, fontWeight: 600 }, children: t.editor.toneCurveTitle }), _jsx("button", { type: "button", className: "mini-btn", onClick: () => onReset(), title: t.editor.toneCurveResetTitle, children: t.editor.reset })] }), _jsxs("svg", { ref: svgRef, viewBox: "0 0 200 120", className: "ps-curve-svg", onPointerMove: (e) => {
                     if (draggingIdx === null)
                         return;
                     updatePointFromEvent(e.clientX, e.clientY, draggingIdx);
@@ -49,6 +49,6 @@ export default function ToneCurveEditor({ points, onChange, onReset }) {
                                 e.target.setPointerCapture(e.pointerId);
                                 setDraggingIdx(idx);
                             } }, idx));
-                    })] }), _jsxs("div", { style: { display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--muted)' }, children: [_jsx("span", { children: "\uC5B4\uB450\uC6C0 (0)" }), _jsx("span", { children: "\uC911\uAC04\uD1A4" }), _jsx("span", { children: "\uBC1D\uC74C (255)" })] })] }));
+                    })] }), _jsxs("div", { style: { display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--muted)' }, children: [_jsx("span", { children: t.editor.toneCurveShadows }), _jsx("span", { children: t.editor.toneCurveMidtones }), _jsx("span", { children: t.editor.toneCurveHighlights })] })] }));
 }
 export { DEFAULT_CURVE_POINTS };

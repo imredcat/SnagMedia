@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -7,9 +7,11 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Music,
+  Search,
   X
 } from 'lucide-react';
 import type { ExplorerFileEntry, QuickDirectory } from '../../../shared/types';
+import type { AppMessages } from '../i18n';
 import { toMediaUrl } from './ExplorerPane';
 
 export type FilePickerMode = 'media' | 'image';
@@ -29,6 +31,7 @@ function FolderTreeNode({
   selectedDir,
   expandedDirs,
   childrenMap,
+  expandSubfolderLabel,
   onSelectDir,
   onToggleExpand
 }: {
@@ -38,6 +41,7 @@ function FolderTreeNode({
   selectedDir: string;
   expandedDirs: Set<string>;
   childrenMap: Record<string, ExplorerFileEntry[]>;
+  expandSubfolderLabel: string;
   onSelectDir: (path: string) => void;
   onToggleExpand: (path: string) => void;
 }) {
@@ -59,7 +63,7 @@ function FolderTreeNode({
             e.stopPropagation();
             onToggleExpand(path);
           }}
-          aria-label="하위 폴더 펼치기"
+          aria-label={expandSubfolderLabel}
         >
           {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         </button>
@@ -83,6 +87,7 @@ function FolderTreeNode({
               selectedDir={selectedDir}
               expandedDirs={expandedDirs}
               childrenMap={childrenMap}
+              expandSubfolderLabel={expandSubfolderLabel}
               onSelectDir={onSelectDir}
               onToggleExpand={onToggleExpand}
             />
@@ -96,11 +101,13 @@ function FolderTreeNode({
 export default function FilePickerModal({
   isOpen,
   mode,
+  t,
   onSelect,
   onClose
 }: {
   isOpen: boolean;
   mode: FilePickerMode;
+  t: AppMessages;
   onSelect: (filePath: string) => void;
   onClose: () => void;
 }) {
@@ -109,8 +116,16 @@ export default function FilePickerModal({
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
   const [childrenMap, setChildrenMap] = useState<Record<string, ExplorerFileEntry[]>>({});
   const [files, setFiles] = useState<ExplorerFileEntry[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedFile, setSelectedFile] = useState<ExplorerFileEntry | null>(null);
   const [loading, setLoading] = useState(false);
+  const fileRowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const filteredFiles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return files;
+    return files.filter((f) => f.name.toLowerCase().includes(q));
+  }, [files, searchQuery]);
 
   const matchesMode = (entry: ExplorerFileEntry) => {
     if (entry.isDir) return false;
@@ -144,6 +159,7 @@ export default function FilePickerModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    setSearchQuery('');
     let canceled = false;
     window.snagmedia.getQuickDirectories().then((dirs) => {
       if (canceled || dirs.length === 0) return;
@@ -179,13 +195,52 @@ export default function FilePickerModal({
   };
 
   useEffect(() => {
+    setSelectedFile((curr) =>
+      curr && filteredFiles.some((f) => f.path === curr.path) ? curr : filteredFiles[0] ?? null
+    );
+  }, [filteredFiles]);
+
+  useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (filteredFiles.length === 0) return;
+        e.preventDefault();
+        const currIdx = selectedFile
+          ? filteredFiles.findIndex((f) => f.path === selectedFile.path)
+          : -1;
+        const nextIdx =
+          e.key === 'ArrowDown'
+            ? currIdx < 0
+              ? 0
+              : Math.min(filteredFiles.length - 1, currIdx + 1)
+            : currIdx < 0
+              ? filteredFiles.length - 1
+              : Math.max(0, currIdx - 1);
+        const nextFile = filteredFiles[nextIdx];
+        if (nextFile) {
+          setSelectedFile(nextFile);
+          requestAnimationFrame(() => {
+            fileRowRefs.current[nextFile.path]?.scrollIntoView({ block: 'nearest' });
+          });
+        }
+        return;
+      }
+      if (e.key === 'Enter' && selectedFile) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'BODY') {
+          e.preventDefault();
+          onSelect(selectedFile.path);
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, filteredFiles, selectedFile, onSelect]);
 
   if (!isOpen) return null;
 
@@ -195,9 +250,9 @@ export default function FilePickerModal({
         <div className="fp-header">
           <div className="fp-title">
             {mode === 'image' ? <ImageIcon size={16} /> : <Music size={16} />}
-            <span>{mode === 'image' ? '이미지 파일 선택' : '오디오 · 비디오 파일 선택'}</span>
+            <span>{mode === 'image' ? t.filePicker.titleImage : t.filePicker.titleMedia}</span>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={t.filePicker.close}>
             <X size={15} />
           </button>
         </div>
@@ -205,7 +260,7 @@ export default function FilePickerModal({
         <div className="fp-body">
           {/* Left: Folder Tree (Folders only) */}
           <aside className="fp-pane fp-tree-pane">
-            <div className="fp-pane-title">폴더</div>
+            <div className="fp-pane-title">{t.filePicker.folders}</div>
             <div className="fp-tree-scroll">
               {quickDirs.map((q) => (
                 <FolderTreeNode
@@ -216,6 +271,7 @@ export default function FilePickerModal({
                   selectedDir={selectedDir}
                   expandedDirs={expandedDirs}
                   childrenMap={childrenMap}
+                  expandSubfolderLabel={t.filePicker.expandSubfolder}
                   onSelectDir={handleSelectDir}
                   onToggleExpand={handleToggleExpand}
                 />
@@ -226,19 +282,46 @@ export default function FilePickerModal({
           {/* Center: Filtered File List */}
           <div className="fp-pane fp-list-pane">
             <div className="fp-pane-title">
-              {mode === 'image' ? '이미지 파일' : '오디오 / 비디오 파일'} ({files.length})
+              {mode === 'image' ? t.filePicker.imageFiles : t.filePicker.mediaFiles} ({filteredFiles.length})
+            </div>
+            <div className="fp-search-bar">
+              <Search size={13} className="fp-search-icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="fp-search-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.filePicker.searchPlaceholder}
+                aria-label={t.filePicker.searchPlaceholder}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="fp-search-clear"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={t.filePicker.clearSearch}
+                  title={t.filePicker.clearSearch}
+                >
+                  <X size={12} />
+                </button>
+              )}
             </div>
             <div className="fp-list-scroll">
               {loading ? (
-                <div className="fp-empty">불러오는 중...</div>
+                <div className="fp-empty">{t.filePicker.loading}</div>
               ) : files.length === 0 ? (
-                <div className="fp-empty">해당 폴더에 표시할 파일이 없습니다.</div>
+                <div className="fp-empty">{t.filePicker.empty}</div>
+              ) : filteredFiles.length === 0 ? (
+                <div className="fp-empty">{t.filePicker.searchEmpty}</div>
               ) : (
-                files.map((file) => {
+                filteredFiles.map((file) => {
                   const isSelected = selectedFile?.path === file.path;
                   return (
                     <button
                       key={file.path}
+                      ref={(el) => {
+                        fileRowRefs.current[file.path] = el;
+                      }}
                       type="button"
                       className={`fp-file-row ${isSelected ? 'is-selected' : ''}`}
                       onClick={() => setSelectedFile(file)}
@@ -264,9 +347,9 @@ export default function FilePickerModal({
 
           {/* Right: Live Preview */}
           <aside className="fp-pane fp-preview-pane">
-            <div className="fp-pane-title">미리보기</div>
+            <div className="fp-pane-title">{t.filePicker.preview}</div>
             {!selectedFile ? (
-              <div className="fp-empty">파일을 선택하면 미리보기가 표시됩니다.</div>
+              <div className="fp-empty">{t.filePicker.previewEmpty}</div>
             ) : (
               <div className="fp-preview-content">
                 {selectedFile.mediaType === 'image' && (
@@ -314,7 +397,7 @@ export default function FilePickerModal({
           </span>
           <div className="fp-footer-actions">
             <button type="button" className="text-btn" onClick={onClose}>
-              취소
+              {t.filePicker.cancel}
             </button>
             <button
               type="button"
@@ -322,7 +405,7 @@ export default function FilePickerModal({
               disabled={!selectedFile}
               onClick={() => selectedFile && onSelect(selectedFile.path)}
             >
-              열기
+              {t.filePicker.open}
             </button>
           </div>
         </div>

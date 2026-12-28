@@ -1,12 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
+import type { AppMessages } from '../i18n';
 import { buildCurveLut, DEFAULT_CURVE_POINTS, type CurvePoint } from './imageEditorUtils';
 
 export default function ToneCurveEditor({
   points,
+  t,
   onChange,
   onReset
 }: {
   points: CurvePoint[];
+  t: AppMessages;
   onChange: (next: CurvePoint[]) => void;
   onReset: () => void;
 }) {
@@ -50,14 +53,14 @@ export default function ToneCurveEditor({
   return (
     <div className="ps-curve-box">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ fontSize: 11.5, fontWeight: 600 }}>톤 커브 (RGB)</span>
+        <span style={{ fontSize: 11.5, fontWeight: 600 }}>{t.editor.toneCurveTitle}</span>
         <button
           type="button"
           className="mini-btn"
           onClick={() => onReset()}
-          title="커브 초기화"
+          title={t.editor.toneCurveResetTitle}
         >
-          초기화
+          {t.editor.reset}
         </button>
       </div>
       <svg
@@ -105,9 +108,9 @@ export default function ToneCurveEditor({
         })}
       </svg>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--muted)' }}>
-        <span>어두움 (0)</span>
-        <span>중간톤</span>
-        <span>밝음 (255)</span>
+        <span>{t.editor.toneCurveShadows}</span>
+        <span>{t.editor.toneCurveMidtones}</span>
+        <span>{t.editor.toneCurveHighlights}</span>
       </div>
     </div>
   );

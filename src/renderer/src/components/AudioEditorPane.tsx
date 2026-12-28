@@ -12,6 +12,7 @@ import {
   Undo2,
   Volume2
 } from 'lucide-react';
+import type { AppMessages } from '../i18n';
 import { toMediaUrl } from './ExplorerPane';
 
 interface VideoSegment {
@@ -164,10 +165,12 @@ function audioBufferToWav(buffer: AudioBuffer): Uint8Array {
 
 export default function AudioEditorPane({
   filePath,
+  t,
   onSelectFilePath,
   onRequestPickFile
 }: {
   filePath: string | null;
+  t: AppMessages;
   onSelectFilePath: (path: string) => void;
   onRequestPickFile?: () => void;
 }) {
@@ -245,14 +248,14 @@ export default function AudioEditorPane({
 
     const loadFile = async () => {
       stopPlayback();
-      setBusyMessage('오디오 파일 불러오는 중...');
+      setBusyMessage(t.editor.audioLoading);
       setStatusMessage(null);
       try {
         const ctx = getAudioContext();
         let decoded: AudioBuffer;
         try {
           const res = await fetch(toMediaUrl(filePath));
-          if (!res.ok) throw new Error(`파일 읽기 실패 (${res.status})`);
+          if (!res.ok) throw new Error(t.editor.audioFileReadFailed(res.status));
           const arrayBuffer = await res.arrayBuffer();
           decoded = await ctx.decodeAudioData(arrayBuffer);
         } catch {
@@ -271,11 +274,11 @@ export default function AudioEditorPane({
         setPlayheadSec(0);
         setPitchSemitones(0);
         setVolumePct(100);
-        setStatusMessage(`불러옴: ${filePath.split(/[\\/]/).pop()}`);
+        setStatusMessage(t.editor.audioLoaded(filePath.split(/[\\/]/).pop() ?? ''));
       } catch (err) {
         if (!canceled) {
           setStatusMessage(
-            err instanceof Error ? `불러오기 오류: ${err.message}` : '오디오 디코딩 실패'
+            err instanceof Error ? t.editor.audioLoadError(err.message) : t.editor.audioDecodeFailed
           );
         }
       } finally {
@@ -511,7 +514,7 @@ export default function AudioEditorPane({
     const s = Math.min(selectionStart, selectionEnd);
     const e = Math.max(selectionStart, selectionEnd);
     if (e - s < 0.05) {
-      setStatusMessage('자르기할 구간을 0.05초 이상 선택하세요.');
+      setStatusMessage(t.editor.audioTrimMinError);
       return;
     }
 
@@ -526,7 +529,7 @@ export default function AudioEditorPane({
       next.copyToChannel(data.slice(), ch);
     }
     const nextSegs = trimVideoSegments(videoSegments, s, e);
-    commitEdit(next, `앞뒤 자르기 완료 (${formatTime(s)} ~ ${formatTime(e)})`, nextSegs);
+    commitEdit(next, t.editor.audioTrimDone(formatTime(s), formatTime(e)), nextSegs);
   };
 
   const handleDeleteSelection = () => {
@@ -537,7 +540,7 @@ export default function AudioEditorPane({
     const endIdx = Math.min(buffer.length, Math.ceil(e * buffer.sampleRate));
     const removed = endIdx - startIdx;
     if (removed <= 0 || removed >= buffer.length) {
-      setStatusMessage('삭제할 수 있는 구간을 선택하세요 (전체 삭제 불가).');
+      setStatusMessage(t.editor.audioDeleteRangeError);
       return;
     }
 
@@ -553,7 +556,7 @@ export default function AudioEditorPane({
       next.copyToChannel(out, ch);
     }
     const nextSegs = deleteVideoSegments(videoSegments, s, e);
-    commitEdit(next, `선택 구간 삭제 완료 (${formatTime(s)} ~ ${formatTime(e)})`, nextSegs);
+    commitEdit(next, t.editor.audioDeleteDone(formatTime(s), formatTime(e)), nextSegs);
   };
 
   const getTargetSampleRange = (buf: AudioBuffer): { startIdx: number; endIdx: number; isPartial: boolean } => {
@@ -586,7 +589,7 @@ export default function AudioEditorPane({
     }
     commitEdit(
       next,
-      `${isPartial ? '선택 구간 ' : ''}페이드 인 (${fadeDurationSec}초) 적용`
+      t.editor.audioFadeInApplied(isPartial, fadeDurationSec)
     );
   };
 
@@ -607,7 +610,7 @@ export default function AudioEditorPane({
     }
     commitEdit(
       next,
-      `${isPartial ? '선택 구간 ' : ''}페이드 아웃 (${fadeDurationSec}초) 적용`
+      t.editor.audioFadeOutApplied(isPartial, fadeDurationSec)
     );
   };
 
@@ -623,13 +626,14 @@ export default function AudioEditorPane({
         data[i] = Math.max(-1, Math.min(1, data[i] * gain));
       }
     }
-    commitEdit(next, `${isPartial ? '선택 구간 ' : ''}볼륨 ${volumePct}% 적용`);
+    commitEdit(next, t.editor.audioVolumeApplied(isPartial, volumePct));
   };
 
   const handleApplyPitch = async () => {
     if (!buffer || pitchSemitones === 0) return;
     stopPlayback();
-    setBusyMessage(`높낮이(${pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones} 반음) 변환 중...`);
+    const stLabel = pitchSemitones > 0 ? `+${pitchSemitones}` : `${pitchSemitones}`;
+    setBusyMessage(t.editor.audioPitchConverting(stLabel));
     try {
       const wavBytes = audioBufferToWav(buffer);
       const shiftedWav = await window.snagmedia.pitchShiftWav(
@@ -642,11 +646,11 @@ export default function AudioEditorPane({
       const decoded = await ctx.decodeAudioData(copyBuf);
       commitEdit(
         decoded,
-        `높낮이 ${pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones} 반음 적용`
+        t.editor.audioPitchApplied(stLabel)
       );
       setPitchSemitones(0);
     } catch (err) {
-      setStatusMessage(err instanceof Error ? `높낮이 변환 실패: ${err.message}` : '높낮이 변환 실패');
+      setStatusMessage(t.editor.audioPitchFailed(err instanceof Error ? err.message : undefined));
     } finally {
       setBusyMessage(null);
     }
@@ -662,7 +666,7 @@ export default function AudioEditorPane({
     setSelectionStart(0);
     setSelectionEnd(Number(prev.buffer.duration.toFixed(2)));
     setPlayheadSec(0);
-    setStatusMessage('이전 단계로 되돌렸습니다.');
+    setStatusMessage(t.editor.audioUndone);
   };
 
   const handleRevertOriginal = () => {
@@ -678,23 +682,23 @@ export default function AudioEditorPane({
     setPlayheadSec(0);
     setPitchSemitones(0);
     setVolumePct(100);
-    setStatusMessage('원본 상태로 복원했습니다.');
+    setStatusMessage(t.editor.audioReverted);
   };
 
   const handleExportMp3 = async () => {
     if (!buffer) return;
     stopPlayback();
-    setBusyMessage('MP3로 저장 중...');
+    setBusyMessage(t.editor.audioSavingMp3);
     try {
       const wavBytes = audioBufferToWav(buffer);
       const saved = await window.snagmedia.exportEditedMp3(wavBytes, filePath ?? undefined);
       if (saved) {
-        setStatusMessage(`MP3 저장 완료: ${saved.filename}`);
+        setStatusMessage(t.editor.audioSavedMp3(saved.filename));
       } else {
-        setStatusMessage('MP3 저장이 취소되었습니다.');
+        setStatusMessage(t.editor.audioCanceledMp3);
       }
     } catch (err) {
-      setStatusMessage(err instanceof Error ? `MP3 저장 실패: ${err.message}` : 'MP3 저장 실패');
+      setStatusMessage(t.editor.audioFailedMp3(err instanceof Error ? err.message : undefined));
     } finally {
       setBusyMessage(null);
     }
@@ -703,17 +707,17 @@ export default function AudioEditorPane({
   const handleExportMp4 = async () => {
     if (!buffer || !filePath || !isVideo) return;
     stopPlayback();
-    setBusyMessage('MP4 비디오로 저장 중...');
+    setBusyMessage(t.editor.audioSavingMp4);
     try {
       const wavBytes = audioBufferToWav(buffer);
       const saved = await window.snagmedia.exportEditedMp4(filePath, wavBytes, videoSegments);
       if (saved) {
-        setStatusMessage(`MP4 저장 완료: ${saved.filename}`);
+        setStatusMessage(t.editor.audioSavedMp4(saved.filename));
       } else {
-        setStatusMessage('MP4 저장이 취소되었습니다.');
+        setStatusMessage(t.editor.audioCanceledMp4);
       }
     } catch (err) {
-      setStatusMessage(err instanceof Error ? `MP4 저장 실패: ${err.message}` : 'MP4 저장 실패');
+      setStatusMessage(t.editor.audioFailedMp4(err instanceof Error ? err.message : undefined));
     } finally {
       setBusyMessage(null);
     }
@@ -751,11 +755,11 @@ export default function AudioEditorPane({
       <div className="editor-toolbar">
         <button type="button" className="text-btn" onClick={handlePickFile}>
           <FolderOpen size={14} aria-hidden="true" />
-          <span>편집할 파일 선택</span>
+          <span>{t.editor.audioPickFile}</span>
         </button>
 
         <span className="editor-filename" title={filePath ?? ''}>
-          {filePath ? filePath.split(/[\\/]/).pop() : '선택된 파일 없음'}
+          {filePath ? filePath.split(/[\\/]/).pop() : t.editor.audioNoFileSelected}
         </span>
 
         <div className="editor-toolbar-right">
@@ -764,20 +768,20 @@ export default function AudioEditorPane({
             className="text-btn"
             disabled={undoStack.length === 0 || Boolean(busyMessage)}
             onClick={handleUndo}
-            title="직전 편집 실행 취소"
+            title={t.editor.audioUndoTitle}
           >
             <Undo2 size={14} aria-hidden="true" />
-            <span>실행 취소</span>
+            <span>{t.editor.audioUndo}</span>
           </button>
           <button
             type="button"
             className="text-btn"
             disabled={!buffer || Boolean(busyMessage)}
             onClick={handleRevertOriginal}
-            title="처음 불러온 원본 오디오로 복원"
+            title={t.editor.audioRevertTitle}
           >
             <RotateCcw size={14} aria-hidden="true" />
-            <span>원본 복원</span>
+            <span>{t.editor.audioRevert}</span>
           </button>
           <button
             type="button"
@@ -786,7 +790,7 @@ export default function AudioEditorPane({
             onClick={handleExportMp3}
           >
             <ArrowDownToLine size={14} aria-hidden="true" />
-            <span>MP3로 저장하기</span>
+            <span>{t.editor.audioExportMp3Btn}</span>
           </button>
           {isVideo && (
             <button
@@ -796,7 +800,7 @@ export default function AudioEditorPane({
               onClick={handleExportMp4}
             >
               <Film size={14} aria-hidden="true" />
-              <span>MP4로 저장하기</span>
+              <span>{t.editor.audioExportMp4Btn}</span>
             </button>
           )}
         </div>
@@ -805,11 +809,8 @@ export default function AudioEditorPane({
       {!buffer ? (
         <div className="placeholder-pane">
           <SlidersHorizontal size={40} strokeWidth={1.5} aria-hidden="true" />
-          <h2>오디오 · 비디오 편집기</h2>
-          <p>
-            {busyMessage ??
-              '상단의 [편집할 파일 선택]을 누르거나 자동 녹음이 완료되면 이곳에서 바로 편집할 수 있습니다.'}
-          </p>
+          <h2>{t.editor.audioTitle}</h2>
+          <p>{busyMessage ?? t.editor.audioEmptyHint}</p>
         </div>
       ) : (
         <div className="editor-body">
@@ -897,7 +898,7 @@ export default function AudioEditorPane({
                   type="button"
                   className="editor-range-handle editor-range-handle-start"
                   style={{ left: `${(selectionStart / (buffer.duration || 1)) * 100}%` }}
-                  aria-label="선택 시작 위치 조절"
+                  aria-label={t.editor.audioSelStartAria}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     rangeBarRef.current?.setPointerCapture(e.pointerId);
@@ -910,7 +911,7 @@ export default function AudioEditorPane({
                   type="button"
                   className="editor-range-handle editor-range-handle-end"
                   style={{ left: `${(selectionEnd / (buffer.duration || 1)) * 100}%` }}
-                  aria-label="선택 끝 위치 조절"
+                  aria-label={t.editor.audioSelEndAria}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     rangeBarRef.current?.setPointerCapture(e.pointerId);
@@ -921,9 +922,9 @@ export default function AudioEditorPane({
                 />
               </div>
               <div className="editor-range-labels">
-                <span>선택 시작: {formatTime(selectionStart)}</span>
-                <span>선택 길이: {formatTime(Math.max(0, selectionEnd - selectionStart))}</span>
-                <span>선택 끝: {formatTime(selectionEnd)}</span>
+                <span>{t.editor.audioSelStartLabel(formatTime(selectionStart))}</span>
+                <span>{t.editor.audioSelLenLabel(formatTime(Math.max(0, selectionEnd - selectionStart)))}</span>
+                <span>{t.editor.audioSelEndLabel(formatTime(selectionEnd))}</span>
               </div>
             </div>
 
@@ -941,7 +942,7 @@ export default function AudioEditorPane({
                   }}
                 >
                   {isPlaying ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
-                  <span>{isPlaying ? '정지' : '전체 재생'}</span>
+                  <span>{isPlaying ? t.editor.audioStop : t.editor.audioPlayAll}</span>
                 </button>
                 <button
                   type="button"
@@ -949,7 +950,7 @@ export default function AudioEditorPane({
                   onClick={() => startPlayback(selectionStart, selectionEnd)}
                 >
                   <Play size={14} aria-hidden="true" />
-                  <span>선택 구간 재생</span>
+                  <span>{t.editor.audioPlaySelection}</span>
                 </button>
                 <span className="editor-time-readout">
                   {formatTime(playheadSec)} / {formatTime(buffer.duration)}
@@ -958,7 +959,7 @@ export default function AudioEditorPane({
 
               <div className="editor-selection-inputs">
                 <label>
-                  시작(초)
+                  {t.editor.audioStartSec}
                   <input
                     type="number"
                     min={0}
@@ -969,7 +970,7 @@ export default function AudioEditorPane({
                   />
                 </label>
                 <label>
-                  끝(초)
+                  {t.editor.audioEndSec}
                   <input
                     type="number"
                     min={0}
@@ -989,7 +990,7 @@ export default function AudioEditorPane({
                     setSelectionEnd(Number(buffer.duration.toFixed(2)));
                   }}
                 >
-                  전체 선택
+                  {t.editor.audioSelectAll}
                 </button>
               </div>
             </div>
@@ -997,9 +998,9 @@ export default function AudioEditorPane({
 
           <div className="editor-controls-grid">
             <div className="editor-control-card">
-              <h3>구간 자르기 / 삭제</h3>
+              <h3>{t.editor.audioCutDeleteTitle}</h3>
               <p className="editor-control-desc">
-                파형을 드래그해 선택한 구간({formatTime(selectionStart)} ~ {formatTime(selectionEnd)})을 편집합니다.
+                {t.editor.audioCutDeleteDesc(formatTime(selectionStart), formatTime(selectionEnd))}
               </p>
               <div className="editor-control-actions">
                 <button
@@ -1009,7 +1010,7 @@ export default function AudioEditorPane({
                   onClick={handleTrimSelection}
                 >
                   <Scissors size={14} aria-hidden="true" />
-                  <span>앞뒤 자르기</span>
+                  <span>{t.editor.audioTrim}</span>
                 </button>
                 <button
                   type="button"
@@ -1018,15 +1019,15 @@ export default function AudioEditorPane({
                   onClick={handleDeleteSelection}
                 >
                   <Trash2 size={14} aria-hidden="true" />
-                  <span>구간 지우기</span>
+                  <span>{t.editor.audioDeleteRange}</span>
                 </button>
               </div>
             </div>
 
             <div className="editor-control-card">
-              <h3>페이드 인 / 페이드 아웃</h3>
+              <h3>{t.editor.audioFadeTitle}</h3>
               <div className="editor-slider-row">
-                <label htmlFor="fade-duration-input">길이(초)</label>
+                <label htmlFor="fade-duration-input">{t.editor.audioDurationSec}</label>
                 <input
                   id="fade-duration-input"
                   type="number"
@@ -1044,7 +1045,7 @@ export default function AudioEditorPane({
                   disabled={Boolean(busyMessage)}
                   onClick={handleFadeIn}
                 >
-                  <span>페이드 인</span>
+                  <span>{t.editor.audioFadeIn}</span>
                 </button>
                 <button
                   type="button"
@@ -1052,17 +1053,17 @@ export default function AudioEditorPane({
                   disabled={Boolean(busyMessage)}
                   onClick={handleFadeOut}
                 >
-                  <span>페이드 아웃</span>
+                  <span>{t.editor.audioFadeOut}</span>
                 </button>
               </div>
             </div>
 
             <div className="editor-control-card">
-              <h3>높낮이 조정 (반음)</h3>
+              <h3>{t.editor.audioPitchTitle}</h3>
               <div className="editor-slider-row">
                 <input
                   type="range"
-                  aria-label="높낮이 반음"
+                  aria-label={t.editor.audioPitchAria}
                   min={-12}
                   max={12}
                   step={1}
@@ -1080,18 +1081,18 @@ export default function AudioEditorPane({
                   disabled={pitchSemitones === 0 || Boolean(busyMessage)}
                   onClick={handleApplyPitch}
                 >
-                  <span>높낮이 적용</span>
+                  <span>{t.editor.audioApplyPitch}</span>
                 </button>
               </div>
             </div>
 
             <div className="editor-control-card">
-              <h3>소리 볼륨 조절</h3>
+              <h3>{t.editor.audioVolumeTitle}</h3>
               <div className="editor-slider-row">
                 <Volume2 size={14} aria-hidden="true" />
                 <input
                   type="range"
-                  aria-label="소리 볼륨 비율"
+                  aria-label={t.editor.audioVolumeAria}
                   min={10}
                   max={200}
                   step={5}
@@ -1107,7 +1108,7 @@ export default function AudioEditorPane({
                   disabled={volumePct === 100 || Boolean(busyMessage)}
                   onClick={handleApplyVolume}
                 >
-                  <span>볼륨 적용</span>
+                  <span>{t.editor.audioApplyVolume}</span>
                 </button>
               </div>
             </div>

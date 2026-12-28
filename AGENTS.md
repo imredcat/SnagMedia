@@ -14,3 +14,12 @@
    - 빌드된 설치파일을 `toolsinbox/SnagMedia` GitHub Release에 업로드 (코드 커밋/푸시는 `imredcat/SnagMedia`, 설치파일 배포는 `toolsinbox/SnagMedia`)
 4. **다운로드 페이지 업데이트**
    - `toolsinbox.github.io/snagmedia`에서 최신 macOS / Windows 설치파일을 다운로드할 수 있도록 링크/페이지 반영
+
+# 다국어(i18n) 적용 규칙
+
+새로운 기능이나 UI 요소를 추가할 때는 반드시 다국어 지원을 함께 적용한다.
+
+- `src/renderer/src/i18n.ts`의 모든 지원 언어(`ko`, `en`, `ja`, `es`)에 동일한 키와 번역을 추가한다.
+- 컴포넌트(이미지 편집기, 오디오/비디오 편집기, 모달, 툴팁, `aria-label`, 상태 메시지 포함)에 사용자 노출 문자열을 하드코딩하지 않고 `t` (`AppMessages`)를 통해 참조한다.
+- 도움말(`src/renderer/src/components/HelpDialog.tsx`)에 새 기능 안내를 추가할 때도 4개 언어(`ko`, `en`, `ja`, `es`)를 모두 업데이트한다.
+- 작업 완료 후 `pnpm typecheck`로 4개 언어 간 타입 일관성을 검증한다.

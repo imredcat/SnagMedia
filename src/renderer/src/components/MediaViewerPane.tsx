@@ -11,16 +11,18 @@ import {
   ZoomOut
 } from 'lucide-react';
 import type { ExplorerFileEntry } from '@shared/types';
+import { MESSAGES, type AppMessages } from '../i18n';
 import { toMediaUrl } from './ExplorerPane';
 
 export default function MediaViewerPane(props: {
   currentItem: ExplorerFileEntry | null;
   playlist: ExplorerFileEntry[];
+  t?: AppMessages;
   onSelectItem: (item: ExplorerFileEntry) => void;
   onRemoveFromPlaylist: (path: string) => void;
   onAudioExtracted?: (mp3Path: string) => void;
 }) {
-  const { currentItem, playlist, onSelectItem, onRemoveFromPlaylist, onAudioExtracted } = props;
+  const { currentItem, playlist, t = MESSAGES.ko, onSelectItem, onRemoveFromPlaylist, onAudioExtracted } = props;
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -68,8 +70,8 @@ export default function MediaViewerPane(props: {
     return (
       <section className="placeholder-pane">
         <PlaySquare size={40} strokeWidth={1.5} />
-        <h2>비디오 · 오디오 플레이어 & 이미지 뷰어</h2>
-        <p>파일 탐색기에서 비디오, 오디오 또는 이미지 파일을 더블클릭하면 이곳에서 재생됩니다.</p>
+        <h2>{t.viewer.emptyTitle}</h2>
+        <p>{t.viewer.emptyDesc}</p>
       </section>
     );
   }
@@ -80,10 +82,10 @@ export default function MediaViewerPane(props: {
     <section className="viewer-pane">
       <div className="viewer-toolbar">
         <div className="viewer-nav">
-          <button className="icon-btn" disabled={!hasPrev} onClick={goPrev} title="이전 항목 (←)">
+          <button className="icon-btn" disabled={!hasPrev} onClick={goPrev} title={t.viewer.prevItem}>
             <ChevronLeft size={15} />
           </button>
-          <button className="icon-btn" disabled={!hasNext} onClick={goNext} title="다음 항목 (→)">
+          <button className="icon-btn" disabled={!hasNext} onClick={goNext} title={t.viewer.nextItem}>
             <ChevronRight size={15} />
           </button>
           <span className="viewer-title" title={currentItem.path}>
@@ -112,10 +114,10 @@ export default function MediaViewerPane(props: {
                   setExtracting(false);
                 }
               }}
-              title="현재 동영상에서 MP3 음원만 추출"
+              title={t.viewer.extractAudioTitle}
             >
               <Music size={13} className={extracting ? 'spin' : ''} />
-              <span>{extracting ? '추출 중...' : '음원 추출'}</span>
+              <span>{extracting ? t.viewer.extracting : t.viewer.extractAudio}</span>
             </button>
           )}
           {(currentItem.mediaType === 'video' || currentItem.mediaType === 'audio') && (
@@ -137,7 +139,7 @@ export default function MediaViewerPane(props: {
               <button
                 className="icon-btn"
                 onClick={() => setZoom((z) => Math.max(0.25, Number((z - 0.25).toFixed(2))))}
-                title="축소"
+                title={t.viewer.zoomOut}
               >
                 <ZoomOut size={14} />
               </button>
@@ -145,14 +147,14 @@ export default function MediaViewerPane(props: {
               <button
                 className="icon-btn"
                 onClick={() => setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))))}
-                title="확대"
+                title={t.viewer.zoomIn}
               >
                 <ZoomIn size={14} />
               </button>
               <button
                 className="icon-btn"
                 onClick={() => setRotation((r) => (r + 90) % 360)}
-                title="90도 회전"
+                title={t.viewer.rotate90}
               >
                 <RotateCw size={14} />
               </button>
@@ -162,7 +164,7 @@ export default function MediaViewerPane(props: {
                   setZoom(1);
                   setRotation(0);
                 }}
-                title="원본 크기/각도"
+                title={t.viewer.resetView}
               >
                 <Maximize2 size={14} />
               </button>
@@ -226,7 +228,7 @@ export default function MediaViewerPane(props: {
 
         {playlist.length > 0 && (
           <aside className="viewer-playlist">
-            <div className="playlist-header">재생목록 ({playlist.length})</div>
+            <div className="playlist-header">{t.viewer.playlistTitle(playlist.length)}</div>
             <div className="playlist-items">
               {playlist.map((item) => (
                 <div
@@ -243,7 +245,7 @@ export default function MediaViewerPane(props: {
                       e.stopPropagation();
                       onRemoveFromPlaylist(item.path);
                     }}
-                    title="재생목록에서 삭제"
+                    title={t.viewer.removeFromPlaylist}
                   >
                     <X size={12} />
                   </button>

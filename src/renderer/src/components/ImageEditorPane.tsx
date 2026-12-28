@@ -838,7 +838,7 @@ export default function ImageEditorPane({
       layersRef.current = [
         {
           id: 'layer-base',
-          name: '배경 이미지',
+          name: t.editor.imgLayerBg,
           kind: 'raster',
           visible: true,
           opacity: 100,
@@ -854,7 +854,7 @@ export default function ImageEditorPane({
       });
     };
     img.onerror = () => {
-      setError('이미지를 불러올 수 없습니다.');
+      setError(t.editor.imgLoadError);
     };
     img.src = `${toMediaUrl(filePath)}&t=${Date.now()}`;
   }, [filePath, syncLayerMetas]);
@@ -905,7 +905,7 @@ export default function ImageEditorPane({
       layersRef.current = layersRef.current.map((l) => {
         if (l.id !== targetId) return l;
         renderTextToCanvas(l.canvas, td);
-        const previewLabel = trimmed.split('\n')[0].slice(0, 14) || '텍스트';
+        const previewLabel = trimmed.split('\n')[0].slice(0, 14) || t.editor.imgTextDefault;
         return { ...l, name: `T: ${previewLabel}`, textData: td };
       });
     } else {
@@ -915,7 +915,7 @@ export default function ImageEditorPane({
       c.height = imgHeight;
       renderTextToCanvas(c, td);
       const newId = `layer-txt-${Date.now().toString(36)}`;
-      const previewLabel = trimmed.split('\n')[0].slice(0, 14) || '텍스트';
+      const previewLabel = trimmed.split('\n')[0].slice(0, 14) || t.editor.imgTextDefault;
       layersRef.current = [
         ...layersRef.current,
         {
@@ -1012,7 +1012,7 @@ export default function ImageEditorPane({
     layersRef.current = [
       {
         id: 'layer-base',
-        name: '배경 이미지',
+        name: t.editor.imgLayerBg,
         kind: 'raster',
         visible: true,
         opacity: 100,
@@ -1170,7 +1170,7 @@ export default function ImageEditorPane({
           setSelectionRegion(null);
           renderPreview();
         }
-        setStatusMessage(cut ? '선택 영역을 잘라냈습니다.' : '선택 영역을 복사했습니다.');
+        setStatusMessage(cut ? t.editor.imgSelCut : t.editor.imgSelCopied);
         return;
       }
 
@@ -1183,7 +1183,7 @@ export default function ImageEditorPane({
             setSelectionRegion(null);
             renderPreview();
           }
-          setStatusMessage(cut ? '선택 영역을 잘라냈습니다.' : '선택 영역을 복사했습니다.');
+          setStatusMessage(cut ? t.editor.imgSelCut : t.editor.imgSelCopied);
         }
         return;
       }
@@ -1194,7 +1194,7 @@ export default function ImageEditorPane({
       copy.height = layer.canvas.height;
       copy.getContext('2d')?.drawImage(layer.canvas, 0, 0);
       clipboardRef.current = copy;
-      setStatusMessage('활성 레이어를 복사했습니다.');
+      setStatusMessage(t.editor.imgLayerCopied);
     },
     [extractCanvasFromSelection, getActiveLayer, pushUndo, renderPreview, selectionRegion]
   );
@@ -1214,7 +1214,7 @@ export default function ImageEditorPane({
       ...layersRef.current,
       {
         id: newId,
-        name: `붙여넣기 ${layersRef.current.length}`,
+        name: t.editor.imgPasteLayer(layersRef.current.length),
         kind: 'raster',
         visible: true,
         opacity: 100,
@@ -1223,7 +1223,7 @@ export default function ImageEditorPane({
     ];
     setActiveLayerId(newId);
     syncLayerMetas();
-    setStatusMessage('클립보드에서 새 레이어로 붙여넣었습니다.');
+    setStatusMessage(t.editor.imgPastedClipboard);
   }, [imgHeight, imgWidth, pushUndo, syncLayerMetas]);
 
   const switchTool = useCallback(
@@ -1395,7 +1395,7 @@ export default function ImageEditorPane({
       ...layersRef.current,
       {
         id: newId,
-        name: `레이어 ${nextNum}`,
+        name: t.editor.imgLayerN(nextNum),
         kind: 'raster',
         visible: true,
         opacity: 100,
@@ -1463,7 +1463,7 @@ export default function ImageEditorPane({
       ...hiddenLayers,
       {
         id: mergedId,
-        name: '병합된 레이어',
+        name: t.editor.imgMergedLayer,
         kind: 'raster',
         visible: true,
         opacity: 100,
@@ -1545,7 +1545,7 @@ export default function ImageEditorPane({
           ...layersRef.current,
           {
             id: newId,
-            name: 'T: 새 텍스트',
+            name: t.editor.imgNewTextLayer,
             kind: 'text',
             visible: true,
             opacity: 100,
@@ -1971,7 +1971,7 @@ export default function ImageEditorPane({
       ...layersRef.current,
       {
         id: newId,
-        name: `선택 영역 ${layersRef.current.length}`,
+        name: t.editor.imgSelLayerN(layersRef.current.length),
         kind: 'raster',
         visible: true,
         opacity: 100,
@@ -2129,9 +2129,9 @@ export default function ImageEditorPane({
       setActiveFilterId('none');
       setLayerRevision((r) => r + 1);
       syncLayerMetas();
-      setStatusMessage('색보정/필터를 이미지에 영구 적용했습니다.');
+      setStatusMessage(t.editor.imgBakedMsg);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '필터 적용 실패');
+      setError(err instanceof Error ? err.message : t.editor.imgFilterFailed);
     }
   };
 
@@ -2176,15 +2176,15 @@ export default function ImageEditorPane({
   const activeLayerMeta = layerMetas.find((l) => l.id === activeLayerId);
 
   const toolLabelMap: Record<EditorTool, string> = {
-    none: '보기 / 대기',
-    select: '선택 / 이동 (V/M)',
-    magic: '자동 선택 (W)',
-    eraser: '지우개 (E)',
-    pen: '펜 (B)',
-    shape: '도형 (U)',
-    fill: '채우기 (G)',
-    crop: '자르기 (C)',
-    text: '텍스트 (T)'
+    none: t.editor.tools.none,
+    select: t.editor.tools.select,
+    magic: t.editor.tools.magic,
+    eraser: t.editor.tools.eraser,
+    pen: t.editor.tools.pen,
+    shape: t.editor.tools.shape,
+    fill: t.editor.tools.fill,
+    crop: t.editor.tools.crop,
+    text: t.editor.tools.text
   };
 
   return (
@@ -2209,7 +2209,7 @@ export default function ImageEditorPane({
 
               {tool === 'none' && (
                 <span className="ps-options-hint">
-                  단축키: V 선택 · W 자동선택 · B 펜 · E 지우개 · G 채우기 · T 텍스트 · C 자르기 · Cmd+Z/Shift+Z
+                  {t.editor.shortcutsHint}
                 </span>
               )}
 
@@ -2218,11 +2218,11 @@ export default function ImageEditorPane({
                   <div className="ps-segmented">
                     {(
                       [
-                        ['rect', '사각형'],
-                        ['ellipse', '원형'],
-                        ['triangle', '삼각형'],
-                        ['polygon', '직선/다각형'],
-                        ['lasso', '자유 올가미']
+                        ['rect', t.editor.selectShapes.rect],
+                        ['ellipse', t.editor.selectShapes.ellipse],
+                        ['triangle', t.editor.selectShapes.triangle],
+                        ['polygon', t.editor.selectShapes.polygon],
+                        ['lasso', t.editor.selectShapes.lasso]
                       ] as Array<[SelectShapeKind, string]>
                     ).map(([kind, label]) => (
                       <button
@@ -2239,21 +2239,21 @@ export default function ImageEditorPane({
                     ))}
                   </div>
                   {selectShape === 'polygon' && polygonDraft.length > 0 && (
-                    <span className="ps-options-hint">클릭으로 꼭짓점 추가 · 더블클릭으로 닫기</span>
+                    <span className="ps-options-hint">{t.editor.polygonHint}</span>
                   )}
                   {selectionRegion && selectionRegion.rect.w > 2 && selectionRegion.rect.h > 2 && (
                     <>
                       <button type="button" className="mini-btn" onClick={handleExtractSelectionToLayer}>
-                        새 레이어 분리
+                        {t.editor.extractToLayer}
                       </button>
                       <button type="button" className="mini-btn" onClick={() => handleCopySelection(false)}>
-                        복사
+                        {t.editor.copy}
                       </button>
                       <button type="button" className="mini-btn" onClick={() => handleCopySelection(true)}>
-                        컷
+                        {t.editor.cut}
                       </button>
                       <button type="button" className="mini-btn" onClick={handleDeleteSelection}>
-                        삭제 (Del)
+                        {t.editor.deleteDel}
                       </button>
                     </>
                   )}
@@ -2268,18 +2268,18 @@ export default function ImageEditorPane({
                       className={`mini-btn ${magicMode === 'contiguous' ? 'mini-btn-primary' : ''}`}
                       onClick={() => setMagicMode('contiguous')}
                     >
-                      인접 영역
+                      {t.editor.magicContiguous}
                     </button>
                     <button
                       type="button"
                       className={`mini-btn ${magicMode === 'global' ? 'mini-btn-primary' : ''}`}
                       onClick={() => setMagicMode('global')}
                     >
-                      전체 유사색
+                      {t.editor.magicGlobal}
                     </button>
                   </div>
                   <label className="ps-inline-ctrl">
-                    <span>허용 오차</span>
+                    <span>{t.editor.tolerance}</span>
                     <input
                       type="range"
                       min={1}
@@ -2292,10 +2292,10 @@ export default function ImageEditorPane({
                   {hasMagicMask && (
                     <>
                       <button type="button" className="mini-btn mini-btn-primary" onClick={handleDeleteMagicSelection}>
-                        선택 지우기 (Del)
+                        {t.editor.deleteSelectionDel}
                       </button>
                       <button type="button" className="mini-btn" onClick={handleClearSelections}>
-                        해제 (Esc)
+                        {t.editor.clearSelectionEsc}
                       </button>
                     </>
                   )}
@@ -2310,19 +2310,19 @@ export default function ImageEditorPane({
                       className={`mini-btn ${eraserMode === 'brush' ? 'mini-btn-primary' : ''}`}
                       onClick={() => setEraserMode('brush')}
                     >
-                      브러시 지우개
+                      {t.editor.eraserBrush}
                     </button>
                     <button
                       type="button"
                       className={`mini-btn ${eraserMode === 'magic' ? 'mini-btn-primary' : ''}`}
                       onClick={() => setEraserMode('magic')}
                     >
-                      선택 지우기
+                      {t.editor.eraserMagic}
                     </button>
                   </div>
                   {eraserMode === 'brush' ? (
                     <label className="ps-inline-ctrl">
-                      <span>크기</span>
+                      <span>{t.editor.brushSize}</span>
                       <input
                         type="range"
                         min={2}
@@ -2334,7 +2334,7 @@ export default function ImageEditorPane({
                     </label>
                   ) : (
                     <label className="ps-inline-ctrl">
-                      <span>허용 오차</span>
+                      <span>{t.editor.tolerance}</span>
                       <input
                         type="range"
                         min={1}
@@ -2351,11 +2351,11 @@ export default function ImageEditorPane({
               {tool === 'pen' && (
                 <>
                   <span className="ps-inline-ctrl">
-                    <span>색상(RGBA)</span>
-                    <RgbaColorPicker color={penColor} onChange={setPenColor} />
+                    <span>{t.editor.colorRgba}</span>
+                    <RgbaColorPicker color={penColor} onChange={setPenColor} pickBaseColorTitle={t.editor.rgbaPickBaseColor} />
                   </span>
                   <label className="ps-inline-ctrl">
-                    <span>두께</span>
+                    <span>{t.editor.thickness}</span>
                     <input
                       type="range"
                       min={1}
@@ -2373,10 +2373,10 @@ export default function ImageEditorPane({
                   <div className="ps-segmented">
                     {(
                       [
-                        ['rect', '사각형'],
-                        ['circle', '원형'],
-                        ['line', '직선'],
-                        ['arrow', '화살표']
+                        ['rect', t.editor.shapeKinds.rect],
+                        ['circle', t.editor.shapeKinds.circle],
+                        ['line', t.editor.shapeKinds.line],
+                        ['arrow', t.editor.shapeKinds.arrow]
                       ] as Array<[ShapeKind, string]>
                     ).map(([kind, label]) => (
                       <button
@@ -2390,8 +2390,8 @@ export default function ImageEditorPane({
                     ))}
                   </div>
                   <span className="ps-inline-ctrl">
-                    <span>선</span>
-                    <RgbaColorPicker color={shapeStrokeColor} onChange={setShapeStrokeColor} />
+                    <span>{t.editor.stroke}</span>
+                    <RgbaColorPicker color={shapeStrokeColor} onChange={setShapeStrokeColor} pickBaseColorTitle={t.editor.rgbaPickBaseColor} />
                   </span>
                   <label className="ps-inline-ctrl">
                     <input
@@ -2399,13 +2399,13 @@ export default function ImageEditorPane({
                       checked={shapeFillEnabled}
                       onChange={(e) => setShapeFillEnabled(e.target.checked)}
                     />
-                    <span>채움</span>
+                    <span>{t.editor.fillLabel}</span>
                     {shapeFillEnabled && (
-                      <RgbaColorPicker color={shapeFillColor} onChange={setShapeFillColor} />
+                      <RgbaColorPicker color={shapeFillColor} onChange={setShapeFillColor} pickBaseColorTitle={t.editor.rgbaPickBaseColor} />
                     )}
                   </label>
                   <label className="ps-inline-ctrl">
-                    <span>선 두께</span>
+                    <span>{t.editor.strokeWidth}</span>
                     <input
                       type="range"
                       min={1}
@@ -2421,11 +2421,11 @@ export default function ImageEditorPane({
               {tool === 'fill' && (
                 <>
                   <span className="ps-inline-ctrl">
-                    <span>채우기 색상(RGBA)</span>
-                    <RgbaColorPicker color={fillColor} onChange={setFillColor} />
+                    <span>{t.editor.fillColorRgba}</span>
+                    <RgbaColorPicker color={fillColor} onChange={setFillColor} pickBaseColorTitle={t.editor.rgbaPickBaseColor} />
                   </span>
                   <label className="ps-inline-ctrl">
-                    <span>허용 오차</span>
+                    <span>{t.editor.tolerance}</span>
                     <input
                       type="range"
                       min={0}
@@ -2440,10 +2440,10 @@ export default function ImageEditorPane({
 
               {tool === 'crop' && (
                 <>
-                  <span className="ps-options-hint">이미지를 드래그해 자를 영역을 지정하세요.</span>
+                  <span className="ps-options-hint">{t.editor.cropHint}</span>
                   {cropRect && cropRect.w > 4 && cropRect.h > 4 && (
                     <button type="button" className="mini-btn mini-btn-primary" onClick={handleApplyCrop}>
-                      자르기 적용 ({cropRect.w}×{cropRect.h})
+                      {t.editor.applyCrop(cropRect.w, cropRect.h)}
                     </button>
                   )}
                 </>
@@ -2455,11 +2455,11 @@ export default function ImageEditorPane({
                     className="ps-font-select"
                     value={textFont}
                     onChange={(e) => setTextFont(e.target.value)}
-                    aria-label="글꼴 선택"
+                    aria-label={t.editor.fontSelectAria}
                   >
                     {FONT_OPTIONS.map((f) => (
-                      <option key={f.label} value={f.value}>
-                        {f.label}
+                      <option key={f.labelKey} value={f.value}>
+                        {t.editor.fontLabels[f.labelKey]}
                       </option>
                     ))}
                   </select>
@@ -2467,7 +2467,7 @@ export default function ImageEditorPane({
                     className="ps-font-select"
                     value={textSize}
                     onChange={(e) => setTextSize(Number(e.target.value))}
-                    aria-label="글꼴 크기"
+                    aria-label={t.editor.fontSizeAria}
                   >
                     {FONT_SIZE_OPTIONS.map((sz) => (
                       <option key={sz} value={sz}>
@@ -2476,8 +2476,8 @@ export default function ImageEditorPane({
                     ))}
                   </select>
                   <span className="ps-inline-ctrl">
-                    <span>색상</span>
-                    <RgbaColorPicker color={textColor} onChange={setTextColor} />
+                    <span>{t.editor.color}</span>
+                    <RgbaColorPicker color={textColor} onChange={setTextColor} pickBaseColorTitle={t.editor.rgbaPickBaseColor} />
                   </span>
                   <button
                     type="button"
@@ -2491,13 +2491,13 @@ export default function ImageEditorPane({
             </div>
 
             <div className="ps-options-right">
-              <button type="button" className="text-btn" onClick={handleUndo} disabled={!canUndo} title="실행 취소 (Cmd+Z)">
+              <button type="button" className="text-btn" onClick={handleUndo} disabled={!canUndo} title={t.editor.undoTitle}>
                 <Undo2 size={14} />
                 <span>{t.editor.undo}</span>
               </button>
-              <button type="button" className="text-btn" onClick={handleRedo} disabled={!canRedo} title="다시 실행 (Cmd+Shift+Z)">
+              <button type="button" className="text-btn" onClick={handleRedo} disabled={!canRedo} title={t.editor.redoTitle}>
                 <Redo2 size={14} />
-                <span>다시하기</span>
+                <span>{t.editor.redo}</span>
               </button>
               <button type="button" className="text-btn" onClick={handleResetAll}>
                 <RotateCcw size={14} />
@@ -2512,102 +2512,102 @@ export default function ImageEditorPane({
 
           <div className="image-editor-workspace ps-workspace">
             {/* Left Photoshop-style Vertical Tool Dock */}
-            <aside className="ps-tool-dock" aria-label="도구 막대">
+            <aside className="ps-tool-dock" aria-label={t.editor.toolbarAria}>
               <button
                 type="button"
                 className={`ps-tool-btn ${tool === 'select' ? 'is-active' : ''}`}
                 onClick={() => switchTool('select')}
-                title="영역 선택 / 이동 (V)"
+                title={t.editor.toolDock.selectTitle}
               >
                 <BoxSelect size={16} />
-                <span>선택</span>
+                <span>{t.editor.toolDock.select}</span>
               </button>
               <button
                 type="button"
                 className={`ps-tool-btn ${tool === 'magic' ? 'is-active' : ''}`}
                 onClick={() => switchTool('magic')}
-                title="자동 선택 (W)"
+                title={t.editor.toolDock.magicTitle}
               >
                 <Wand2 size={16} />
-                <span>자동선택</span>
+                <span>{t.editor.toolDock.magic}</span>
               </button>
               <button
                 type="button"
                 className={`ps-tool-btn ${tool === 'eraser' ? 'is-active' : ''}`}
                 onClick={() => switchTool('eraser')}
-                title="지우개 (E)"
+                title={t.editor.toolDock.eraserTitle}
               >
                 <Eraser size={16} />
-                <span>지우개</span>
+                <span>{t.editor.toolDock.eraser}</span>
               </button>
               <button
                 type="button"
                 className={`ps-tool-btn ${tool === 'pen' ? 'is-active' : ''}`}
                 onClick={() => switchTool('pen')}
-                title="펜 (B)"
+                title={t.editor.toolDock.penTitle}
               >
                 <PenTool size={16} />
-                <span>펜</span>
+                <span>{t.editor.toolDock.pen}</span>
               </button>
               <button
                 type="button"
                 className={`ps-tool-btn ${tool === 'shape' ? 'is-active' : ''}`}
                 onClick={() => switchTool('shape')}
-                title="도형 (U)"
+                title={t.editor.toolDock.shapeTitle}
               >
                 <Shapes size={16} />
-                <span>도형</span>
+                <span>{t.editor.toolDock.shape}</span>
               </button>
               <button
                 type="button"
                 className={`ps-tool-btn ${tool === 'fill' ? 'is-active' : ''}`}
                 onClick={() => switchTool('fill')}
-                title="채우기 (G)"
+                title={t.editor.toolDock.fillTitle}
               >
                 <PaintBucket size={16} />
-                <span>채우기</span>
+                <span>{t.editor.toolDock.fill}</span>
               </button>
               <button
                 type="button"
                 className={`ps-tool-btn ${tool === 'text' ? 'is-active' : ''}`}
                 onClick={() => switchTool('text')}
-                title="텍스트 레이어 (T)"
+                title={t.editor.toolDock.textTitle}
               >
                 <Type size={16} />
-                <span>텍스트</span>
+                <span>{t.editor.toolDock.text}</span>
               </button>
               <button
                 type="button"
                 className={`ps-tool-btn ${tool === 'crop' ? 'is-active' : ''}`}
                 onClick={() => switchTool('crop')}
-                title="자르기 (C)"
+                title={t.editor.toolDock.cropTitle}
               >
                 <Crop size={16} />
-                <span>자르기</span>
+                <span>{t.editor.toolDock.crop}</span>
               </button>
 
               <div className="ps-dock-divider" />
 
               <button type="button" className="ps-tool-btn" onClick={handleRotate90} title={t.editor.rotate}>
                 <RotateCw size={16} />
-                <span>회전</span>
+                <span>{t.editor.toolDock.rotate}</span>
               </button>
               <button type="button" className="ps-tool-btn" onClick={handleFlipHorizontal} title={t.editor.flip}>
                 <FlipHorizontal size={16} />
-                <span>반전</span>
+                <span>{t.editor.toolDock.flip}</span>
               </button>
 
               <div className="ps-dock-spacer" />
 
               {/* Foreground / Background RGBA Color Swatches */}
-              <div className="ps-swatches-wrap" title="전경색 / 배경색 (RGBA)">
-                <RgbaColorPicker color={fgColor} onChange={applyForegroundColor} title="전경색 (RGBA)" />
-                <RgbaColorPicker color={bgColor} onChange={setBgColor} title="배경색 (RGBA)" />
+              <div className="ps-swatches-wrap" title={t.editor.swatchesTitle}>
+                <RgbaColorPicker color={fgColor} onChange={applyForegroundColor} title={t.editor.fgColorTitle} pickBaseColorTitle={t.editor.rgbaPickBaseColor} />
+                <RgbaColorPicker color={bgColor} onChange={setBgColor} title={t.editor.bgColorTitle} pickBaseColorTitle={t.editor.rgbaPickBaseColor} />
                 <button
                   type="button"
                   className="ps-swap-btn"
                   onClick={handleSwapColors}
-                  title="전경색/배경색 전환"
+                  title={t.editor.swapColorsTitle}
                 >
                   <ArrowLeftRight size={11} />
                 </button>
@@ -2675,7 +2675,7 @@ export default function ImageEditorPane({
                     {imgWidth} × {imgHeight} px
                   </span>
                   {hasMagicMask && (
-                    <span className="ps-status-sel">자동 선택 활성 · Del 삭제 / Esc 해제</span>
+                    <span className="ps-status-sel">{t.editor.magicActiveStatus}</span>
                   )}
                   {statusMessage && <span className="image-editor-status">{statusMessage}</span>}
                 </div>
@@ -2684,9 +2684,9 @@ export default function ImageEditorPane({
                     <ZoomOut size={13} />
                   </button>
                   <button type="button" className="mini-btn" onClick={() => setZoom(null)} title={t.editor.zoomFit}>
-                    {zoom === null ? `맞춤 (${Math.round(effectiveScale * 100)}%)` : `${Math.round(zoom * 100)}%`}
+                    {zoom === null ? t.editor.zoomFitLabel(Math.round(effectiveScale * 100)) : `${Math.round(zoom * 100)}%`}
                   </button>
-                  <button type="button" className="mini-btn" onClick={() => setZoom(1)} title="실제 크기 (100%)">
+                  <button type="button" className="mini-btn" onClick={() => setZoom(1)} title={t.editor.zoomActualTitle}>
                     100%
                   </button>
                   <button type="button" className="icon-btn" onClick={handleZoomIn} title={t.editor.zoomIn}>
@@ -2704,28 +2704,28 @@ export default function ImageEditorPane({
                   className={`ps-inspector-tab ${inspectorTab === 'layers' ? 'is-active' : ''}`}
                   onClick={() => setInspectorTab('layers')}
                 >
-                  레이어
+                  {t.editor.inspectorTabs.layers}
                 </button>
                 <button
                   type="button"
                   className={`ps-inspector-tab ${inspectorTab === 'adjust' ? 'is-active' : ''}`}
                   onClick={() => setInspectorTab('adjust')}
                 >
-                  색보정
+                  {t.editor.inspectorTabs.adjust}
                 </button>
                 <button
                   type="button"
                   className={`ps-inspector-tab ${inspectorTab === 'filters' ? 'is-active' : ''}`}
                   onClick={() => setInspectorTab('filters')}
                 >
-                  필터(30)
+                  {t.editor.inspectorTabs.filters}
                 </button>
                 <button
                   type="button"
                   className={`ps-inspector-tab ${inspectorTab === 'resize' ? 'is-active' : ''}`}
                   onClick={() => setInspectorTab('resize')}
                 >
-                  크기
+                  {t.editor.inspectorTabs.resize}
                 </button>
               </div>
 
@@ -2734,16 +2734,16 @@ export default function ImageEditorPane({
                   <div className="image-layer-header">
                     <h3 className="image-tool-title">
                       <Layers size={13} />
-                      <span>레이어 ({layerMetas.length})</span>
+                      <span>{t.editor.layersCount(layerMetas.length)}</span>
                     </h3>
                     <div className="image-layer-header-actions">
-                      <button type="button" className="mini-btn" onClick={handleAddLayer} title="새 레이어 추가">
+                      <button type="button" className="mini-btn" onClick={handleAddLayer} title={t.editor.addLayerTitle}>
                         <Plus size={12} />
-                        <span>추가</span>
+                        <span>{t.editor.add}</span>
                       </button>
                       {layerMetas.length > 1 && (
-                        <button type="button" className="mini-btn" onClick={handleMergeVisibleLayers} title="보이는 레이어 병합">
-                          <span>병합</span>
+                        <button type="button" className="mini-btn" onClick={handleMergeVisibleLayers} title={t.editor.mergeLayersTitle}>
+                          <span>{t.editor.merge}</span>
                         </button>
                       )}
                     </div>
@@ -2773,7 +2773,7 @@ export default function ImageEditorPane({
                             setIsEditingText(true);
                             requestAnimationFrame(() => textAreaRef.current?.focus());
                           }}
-                          title={layer.kind === 'text' ? '더블클릭하여 텍스트 수정' : undefined}
+                          title={layer.kind === 'text' ? t.editor.doubleClickEditText : undefined}
                         >
                           <button
                             type="button"
@@ -2782,7 +2782,7 @@ export default function ImageEditorPane({
                               e.stopPropagation();
                               handleToggleLayerVisible(layer.id);
                             }}
-                            title={layer.visible ? '숨기기' : '표시'}
+                            title={layer.visible ? t.editor.hideLayer : t.editor.showLayer}
                           >
                             {layer.visible ? <Eye size={12} /> : <EyeOff size={12} />}
                           </button>
@@ -2795,7 +2795,7 @@ export default function ImageEditorPane({
                               e.stopPropagation();
                               handleMoveLayer(layer.id, 'up');
                             }}
-                            title="위로"
+                            title={t.editor.moveUp}
                           >
                             <ArrowUp size={11} />
                           </button>
@@ -2806,7 +2806,7 @@ export default function ImageEditorPane({
                               e.stopPropagation();
                               handleMoveLayer(layer.id, 'down');
                             }}
-                            title="아래로"
+                            title={t.editor.moveDown}
                           >
                             <ArrowDown size={11} />
                           </button>
@@ -2818,7 +2818,7 @@ export default function ImageEditorPane({
                                 e.stopPropagation();
                                 handleDeleteLayer(layer.id);
                               }}
-                              title="레이어 삭제"
+                              title={t.editor.deleteLayerTitle}
                             >
                               <Trash2 size={11} />
                             </button>
@@ -2831,7 +2831,7 @@ export default function ImageEditorPane({
                   {activeLayerMeta && (
                     <label className="image-slider-row">
                       <div className="image-slider-head">
-                        <span>활성 레이어 불투명도</span>
+                        <span>{t.editor.layerOpacity}</span>
                         <span>{activeLayerMeta.opacity}%</span>
                       </div>
                       <input
@@ -2850,7 +2850,7 @@ export default function ImageEditorPane({
                 <div className="image-tool-section">
                   <h3 className="image-tool-title">
                     <Sliders size={13} />
-                    <span>고급 색보정 (Rust 고속 처리)</span>
+                    <span>{t.editor.adjustTitle}</span>
                   </h3>
                   <label className="image-slider-row">
                     <div className="image-slider-head">
@@ -2875,28 +2875,28 @@ export default function ImageEditorPane({
                   </label>
                   <label className="image-slider-row">
                     <div className="image-slider-head">
-                      <span>색상 (Hue)</span>
+                      <span>{t.editor.hue}</span>
                       <span>{hue}°</span>
                     </div>
                     <input type="range" min={-180} max={180} value={hue} onChange={(e) => setHue(Number(e.target.value))} />
                   </label>
                   <label className="image-slider-row">
                     <div className="image-slider-head">
-                      <span>노출 (Exposure)</span>
+                      <span>{t.editor.exposure}</span>
                       <span>{exposure}</span>
                     </div>
                     <input type="range" min={-100} max={100} value={exposure} onChange={(e) => setExposure(Number(e.target.value))} />
                   </label>
                   <label className="image-slider-row">
                     <div className="image-slider-head">
-                      <span>선명도 (Sharpness)</span>
+                      <span>{t.editor.sharpness}</span>
                       <span>{sharpness}%</span>
                     </div>
                     <input type="range" min={0} max={100} value={sharpness} onChange={(e) => setSharpness(Number(e.target.value))} />
                   </label>
                   <label className="image-slider-row">
                     <div className="image-slider-head">
-                      <span>Abstract (추상화)</span>
+                      <span>{t.editor.abstractLabel}</span>
                       <span>{abstractLevel}%</span>
                     </div>
                     <input type="range" min={0} max={100} value={abstractLevel} onChange={(e) => setAbstractLevel(Number(e.target.value))} />
@@ -2904,6 +2904,7 @@ export default function ImageEditorPane({
 
                   <ToneCurveEditor
                     points={curvePoints}
+                    t={t}
                     onChange={setCurvePoints}
                     onReset={() => setCurvePoints(DEFAULT_CURVE_POINTS)}
                   />
@@ -2911,10 +2912,10 @@ export default function ImageEditorPane({
                   {hasAdjustmentsOrFilter && (
                     <div style={{ display: 'flex', gap: 6 }}>
                       <button type="button" className="mini-btn mini-btn-primary" style={{ flex: 1 }} onClick={handleBakeAdjustments}>
-                        레이어에 적용
+                        {t.editor.applyToLayer}
                       </button>
                       <button type="button" className="mini-btn" onClick={handleResetAdjustments}>
-                        초기화
+                        {t.editor.reset}
                       </button>
                     </div>
                   )}
@@ -2925,7 +2926,7 @@ export default function ImageEditorPane({
                 <div className="image-tool-section">
                   <h3 className="image-tool-title">
                     <Sparkles size={13} />
-                    <span>사진 필터 30종 (Rust)</span>
+                    <span>{t.editor.filtersSectionTitle}</span>
                   </h3>
                   <div className="ps-filter-grid">
                     {PHOTO_FILTER_PRESETS.map((preset) => (
@@ -2935,17 +2936,17 @@ export default function ImageEditorPane({
                         className={`ps-filter-chip ${activeFilterId === preset.id ? 'is-active' : ''}`}
                         onClick={() => setActiveFilterId(preset.id)}
                       >
-                        {preset.label}
+                        {t.editor.filterPresets[preset.id] ?? preset.label}
                       </button>
                     ))}
                   </div>
                   {hasAdjustmentsOrFilter && (
                     <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                       <button type="button" className="mini-btn mini-btn-primary" style={{ flex: 1 }} onClick={handleBakeAdjustments}>
-                        필터 영구 적용
+                        {t.editor.bakeFilters}
                       </button>
                       <button type="button" className="mini-btn" onClick={handleResetAdjustments}>
-                        초기화
+                        {t.editor.reset}
                       </button>
                     </div>
                   )}
@@ -2977,7 +2978,7 @@ export default function ImageEditorPane({
                       aria-label={t.editor.height}
                     />
                     <button type="button" className="mini-btn" onClick={handleApplyResize}>
-                      적용
+                      {t.editor.apply}
                     </button>
                   </div>
                 </div>

@@ -4,11 +4,13 @@ import { hexToRgbaObj, rgbaToCss, rgbaToHex, type RgbaColor } from './imageEdito
 export default function RgbaColorPicker({
   color,
   onChange,
-  title
+  title,
+  pickBaseColorTitle
 }: {
   color: RgbaColor;
   onChange: (next: RgbaColor) => void;
   title?: string;
+  pickBaseColorTitle?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 80, left: 80 });
@@ -70,7 +72,7 @@ export default function RgbaColorPicker({
               type="color"
               value={rgbaToHex(color)}
               onChange={(e) => onChange(hexToRgbaObj(e.target.value, color.a))}
-              title="기본 색상 선택"
+              title={pickBaseColorTitle ?? 'Pick base color'}
             />
             <span style={{ fontSize: 11, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>
               rgba({color.r}, {color.g}, {color.b}, {Math.round((color.a / 255) * 100)}%)

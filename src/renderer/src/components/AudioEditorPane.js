@@ -128,7 +128,7 @@ function audioBufferToWav(buffer) {
     }
     return new Uint8Array(out);
 }
-export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestPickFile }) {
+export default function AudioEditorPane({ filePath, t, onSelectFilePath, onRequestPickFile }) {
     const [buffer, setBuffer] = useState(null);
     const [videoSegments, setVideoSegments] = useState([]);
     const [undoStack, setUndoStack] = useState([]);
@@ -198,7 +198,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
         let canceled = false;
         const loadFile = async () => {
             stopPlayback();
-            setBusyMessage('오디오 파일 불러오는 중...');
+            setBusyMessage(t.editor.audioLoading);
             setStatusMessage(null);
             try {
                 const ctx = getAudioContext();
@@ -206,7 +206,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
                 try {
                     const res = await fetch(toMediaUrl(filePath));
                     if (!res.ok)
-                        throw new Error(`파일 읽기 실패 (${res.status})`);
+                        throw new Error(t.editor.audioFileReadFailed(res.status));
                     const arrayBuffer = await res.arrayBuffer();
                     decoded = await ctx.decodeAudioData(arrayBuffer);
                 }
@@ -227,11 +227,11 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
                 setPlayheadSec(0);
                 setPitchSemitones(0);
                 setVolumePct(100);
-                setStatusMessage(`불러옴: ${filePath.split(/[\\/]/).pop()}`);
+                setStatusMessage(t.editor.audioLoaded(filePath.split(/[\\/]/).pop() ?? ''));
             }
             catch (err) {
                 if (!canceled) {
-                    setStatusMessage(err instanceof Error ? `불러오기 오류: ${err.message}` : '오디오 디코딩 실패');
+                    setStatusMessage(err instanceof Error ? t.editor.audioLoadError(err.message) : t.editor.audioDecodeFailed);
                 }
             }
             finally {
@@ -448,7 +448,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
         const s = Math.min(selectionStart, selectionEnd);
         const e = Math.max(selectionStart, selectionEnd);
         if (e - s < 0.05) {
-            setStatusMessage('자르기할 구간을 0.05초 이상 선택하세요.');
+            setStatusMessage(t.editor.audioTrimMinError);
             return;
         }
         const ctx = getAudioContext();
@@ -461,7 +461,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
             next.copyToChannel(data.slice(), ch);
         }
         const nextSegs = trimVideoSegments(videoSegments, s, e);
-        commitEdit(next, `앞뒤 자르기 완료 (${formatTime(s)} ~ ${formatTime(e)})`, nextSegs);
+        commitEdit(next, t.editor.audioTrimDone(formatTime(s), formatTime(e)), nextSegs);
     };
     const handleDeleteSelection = () => {
         if (!buffer)
@@ -472,7 +472,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
         const endIdx = Math.min(buffer.length, Math.ceil(e * buffer.sampleRate));
         const removed = endIdx - startIdx;
         if (removed <= 0 || removed >= buffer.length) {
-            setStatusMessage('삭제할 수 있는 구간을 선택하세요 (전체 삭제 불가).');
+            setStatusMessage(t.editor.audioDeleteRangeError);
             return;
         }
         const ctx = getAudioContext();
@@ -486,7 +486,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
             next.copyToChannel(out, ch);
         }
         const nextSegs = deleteVideoSegments(videoSegments, s, e);
-        commitEdit(next, `선택 구간 삭제 완료 (${formatTime(s)} ~ ${formatTime(e)})`, nextSegs);
+        commitEdit(next, t.editor.audioDeleteDone(formatTime(s), formatTime(e)), nextSegs);
     };
     const getTargetSampleRange = (buf) => {
         const s = Math.min(selectionStart, selectionEnd);
@@ -516,7 +516,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
                 data[startIdx + i] *= i / fadeSamples;
             }
         }
-        commitEdit(next, `${isPartial ? '선택 구간 ' : ''}페이드 인 (${fadeDurationSec}초) 적용`);
+        commitEdit(next, t.editor.audioFadeInApplied(isPartial, fadeDurationSec));
     };
     const handleFadeOut = () => {
         if (!buffer)
@@ -534,7 +534,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
                 data[fadeStart + i] *= 1 - i / fadeSamples;
             }
         }
-        commitEdit(next, `${isPartial ? '선택 구간 ' : ''}페이드 아웃 (${fadeDurationSec}초) 적용`);
+        commitEdit(next, t.editor.audioFadeOutApplied(isPartial, fadeDurationSec));
     };
     const handleApplyVolume = () => {
         if (!buffer)
@@ -549,24 +549,25 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
                 data[i] = Math.max(-1, Math.min(1, data[i] * gain));
             }
         }
-        commitEdit(next, `${isPartial ? '선택 구간 ' : ''}볼륨 ${volumePct}% 적용`);
+        commitEdit(next, t.editor.audioVolumeApplied(isPartial, volumePct));
     };
     const handleApplyPitch = async () => {
         if (!buffer || pitchSemitones === 0)
             return;
         stopPlayback();
-        setBusyMessage(`높낮이(${pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones} 반음) 변환 중...`);
+        const stLabel = pitchSemitones > 0 ? `+${pitchSemitones}` : `${pitchSemitones}`;
+        setBusyMessage(t.editor.audioPitchConverting(stLabel));
         try {
             const wavBytes = audioBufferToWav(buffer);
             const shiftedWav = await window.snagmedia.pitchShiftWav(wavBytes, buffer.sampleRate, pitchSemitones);
             const ctx = getAudioContext();
             const copyBuf = shiftedWav.slice().buffer;
             const decoded = await ctx.decodeAudioData(copyBuf);
-            commitEdit(decoded, `높낮이 ${pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones} 반음 적용`);
+            commitEdit(decoded, t.editor.audioPitchApplied(stLabel));
             setPitchSemitones(0);
         }
         catch (err) {
-            setStatusMessage(err instanceof Error ? `높낮이 변환 실패: ${err.message}` : '높낮이 변환 실패');
+            setStatusMessage(t.editor.audioPitchFailed(err instanceof Error ? err.message : undefined));
         }
         finally {
             setBusyMessage(null);
@@ -583,7 +584,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
         setSelectionStart(0);
         setSelectionEnd(Number(prev.buffer.duration.toFixed(2)));
         setPlayheadSec(0);
-        setStatusMessage('이전 단계로 되돌렸습니다.');
+        setStatusMessage(t.editor.audioUndone);
     };
     const handleRevertOriginal = () => {
         if (!originalBufferRef.current)
@@ -599,25 +600,25 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
         setPlayheadSec(0);
         setPitchSemitones(0);
         setVolumePct(100);
-        setStatusMessage('원본 상태로 복원했습니다.');
+        setStatusMessage(t.editor.audioReverted);
     };
     const handleExportMp3 = async () => {
         if (!buffer)
             return;
         stopPlayback();
-        setBusyMessage('MP3로 저장 중...');
+        setBusyMessage(t.editor.audioSavingMp3);
         try {
             const wavBytes = audioBufferToWav(buffer);
             const saved = await window.snagmedia.exportEditedMp3(wavBytes, filePath ?? undefined);
             if (saved) {
-                setStatusMessage(`MP3 저장 완료: ${saved.filename}`);
+                setStatusMessage(t.editor.audioSavedMp3(saved.filename));
             }
             else {
-                setStatusMessage('MP3 저장이 취소되었습니다.');
+                setStatusMessage(t.editor.audioCanceledMp3);
             }
         }
         catch (err) {
-            setStatusMessage(err instanceof Error ? `MP3 저장 실패: ${err.message}` : 'MP3 저장 실패');
+            setStatusMessage(t.editor.audioFailedMp3(err instanceof Error ? err.message : undefined));
         }
         finally {
             setBusyMessage(null);
@@ -627,19 +628,19 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
         if (!buffer || !filePath || !isVideo)
             return;
         stopPlayback();
-        setBusyMessage('MP4 비디오로 저장 중...');
+        setBusyMessage(t.editor.audioSavingMp4);
         try {
             const wavBytes = audioBufferToWav(buffer);
             const saved = await window.snagmedia.exportEditedMp4(filePath, wavBytes, videoSegments);
             if (saved) {
-                setStatusMessage(`MP4 저장 완료: ${saved.filename}`);
+                setStatusMessage(t.editor.audioSavedMp4(saved.filename));
             }
             else {
-                setStatusMessage('MP4 저장이 취소되었습니다.');
+                setStatusMessage(t.editor.audioCanceledMp4);
             }
         }
         catch (err) {
-            setStatusMessage(err instanceof Error ? `MP4 저장 실패: ${err.message}` : 'MP4 저장 실패');
+            setStatusMessage(t.editor.audioFailedMp4(err instanceof Error ? err.message : undefined));
         }
         finally {
             setBusyMessage(null);
@@ -671,8 +672,7 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
         const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
         return Number((ratio * buffer.duration).toFixed(2));
     };
-    return (_jsxs("section", { className: "editor-pane", children: [_jsxs("div", { className: "editor-toolbar", children: [_jsxs("button", { type: "button", className: "text-btn", onClick: handlePickFile, children: [_jsx(FolderOpen, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uD3B8\uC9D1\uD560 \uD30C\uC77C \uC120\uD0DD" })] }), _jsx("span", { className: "editor-filename", title: filePath ?? '', children: filePath ? filePath.split(/[\\/]/).pop() : '선택된 파일 없음' }), _jsxs("div", { className: "editor-toolbar-right", children: [_jsxs("button", { type: "button", className: "text-btn", disabled: undoStack.length === 0 || Boolean(busyMessage), onClick: handleUndo, title: "\uC9C1\uC804 \uD3B8\uC9D1 \uC2E4\uD589 \uCDE8\uC18C", children: [_jsx(Undo2, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uC2E4\uD589 \uCDE8\uC18C" })] }), _jsxs("button", { type: "button", className: "text-btn", disabled: !buffer || Boolean(busyMessage), onClick: handleRevertOriginal, title: "\uCC98\uC74C \uBD88\uB7EC\uC628 \uC6D0\uBCF8 \uC624\uB514\uC624\uB85C \uBCF5\uC6D0", children: [_jsx(RotateCcw, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uC6D0\uBCF8 \uBCF5\uC6D0" })] }), _jsxs("button", { type: "button", className: "text-btn editor-save-btn", disabled: !buffer || Boolean(busyMessage), onClick: handleExportMp3, children: [_jsx(ArrowDownToLine, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "MP3\uB85C \uC800\uC7A5\uD558\uAE30" })] }), isVideo && (_jsxs("button", { type: "button", className: "text-btn editor-save-btn", disabled: !buffer || Boolean(busyMessage), onClick: handleExportMp4, children: [_jsx(Film, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "MP4\uB85C \uC800\uC7A5\uD558\uAE30" })] }))] })] }), !buffer ? (_jsxs("div", { className: "placeholder-pane", children: [_jsx(SlidersHorizontal, { size: 40, strokeWidth: 1.5, "aria-hidden": "true" }), _jsx("h2", { children: "\uC624\uB514\uC624 \u00B7 \uBE44\uB514\uC624 \uD3B8\uC9D1\uAE30" }), _jsx("p", { children: busyMessage ??
-                            '상단의 [편집할 파일 선택]을 누르거나 자동 녹음이 완료되면 이곳에서 바로 편집할 수 있습니다.' })] })) : (_jsxs("div", { className: "editor-body", children: [isVideo && filePath && (_jsx("div", { className: "editor-video-preview", children: _jsx("video", { ref: videoRef, className: "editor-video-el", src: toMediaUrl(filePath), muted: true, playsInline: true }) })), _jsxs("div", { className: "editor-waveform-card", children: [_jsx("canvas", { ref: canvasRef, className: `editor-waveform-canvas ${isVideo ? 'is-compact' : ''}`, width: 1000, height: isVideo ? 84 : 160, onPointerDown: (e) => {
+    return (_jsxs("section", { className: "editor-pane", children: [_jsxs("div", { className: "editor-toolbar", children: [_jsxs("button", { type: "button", className: "text-btn", onClick: handlePickFile, children: [_jsx(FolderOpen, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: t.editor.audioPickFile })] }), _jsx("span", { className: "editor-filename", title: filePath ?? '', children: filePath ? filePath.split(/[\\/]/).pop() : t.editor.audioNoFileSelected }), _jsxs("div", { className: "editor-toolbar-right", children: [_jsxs("button", { type: "button", className: "text-btn", disabled: undoStack.length === 0 || Boolean(busyMessage), onClick: handleUndo, title: t.editor.audioUndoTitle, children: [_jsx(Undo2, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: t.editor.audioUndo })] }), _jsxs("button", { type: "button", className: "text-btn", disabled: !buffer || Boolean(busyMessage), onClick: handleRevertOriginal, title: t.editor.audioRevertTitle, children: [_jsx(RotateCcw, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: t.editor.audioRevert })] }), _jsxs("button", { type: "button", className: "text-btn editor-save-btn", disabled: !buffer || Boolean(busyMessage), onClick: handleExportMp3, children: [_jsx(ArrowDownToLine, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: t.editor.audioExportMp3Btn })] }), isVideo && (_jsxs("button", { type: "button", className: "text-btn editor-save-btn", disabled: !buffer || Boolean(busyMessage), onClick: handleExportMp4, children: [_jsx(Film, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: t.editor.audioExportMp4Btn })] }))] })] }), !buffer ? (_jsxs("div", { className: "placeholder-pane", children: [_jsx(SlidersHorizontal, { size: 40, strokeWidth: 1.5, "aria-hidden": "true" }), _jsx("h2", { children: t.editor.audioTitle }), _jsx("p", { children: busyMessage ?? t.editor.audioEmptyHint })] })) : (_jsxs("div", { className: "editor-body", children: [isVideo && filePath && (_jsx("div", { className: "editor-video-preview", children: _jsx("video", { ref: videoRef, className: "editor-video-el", src: toMediaUrl(filePath), muted: true, playsInline: true }) })), _jsxs("div", { className: "editor-waveform-card", children: [_jsx("canvas", { ref: canvasRef, className: `editor-waveform-canvas ${isVideo ? 'is-compact' : ''}`, width: 1000, height: isVideo ? 84 : 160, onPointerDown: (e) => {
                                     e.currentTarget.setPointerCapture(e.pointerId);
                                     const sec = pointerToSec(e.clientX);
                                     dragStartSecRef.current = sec;
@@ -721,27 +721,27 @@ export default function AudioEditorPane({ filePath, onSelectFilePath, onRequestP
                                         }, children: [_jsx("div", { className: "editor-range-fill", style: {
                                                     left: `${(selectionStart / (buffer.duration || 1)) * 100}%`,
                                                     width: `${Math.max(0, ((selectionEnd - selectionStart) / (buffer.duration || 1)) * 100)}%`
-                                                } }), _jsx("button", { type: "button", className: "editor-range-handle editor-range-handle-start", style: { left: `${(selectionStart / (buffer.duration || 1)) * 100}%` }, "aria-label": "\uC120\uD0DD \uC2DC\uC791 \uC704\uCE58 \uC870\uC808", onPointerDown: (e) => {
+                                                } }), _jsx("button", { type: "button", className: "editor-range-handle editor-range-handle-start", style: { left: `${(selectionStart / (buffer.duration || 1)) * 100}%` }, "aria-label": t.editor.audioSelStartAria, onPointerDown: (e) => {
                                                     e.stopPropagation();
                                                     rangeBarRef.current?.setPointerCapture(e.pointerId);
                                                     activeHandleRef.current = 'start';
                                                     setPlayheadSec(selectionStart);
                                                     playScrubSnippet(selectionStart);
-                                                } }), _jsx("button", { type: "button", className: "editor-range-handle editor-range-handle-end", style: { left: `${(selectionEnd / (buffer.duration || 1)) * 100}%` }, "aria-label": "\uC120\uD0DD \uB05D \uC704\uCE58 \uC870\uC808", onPointerDown: (e) => {
+                                                } }), _jsx("button", { type: "button", className: "editor-range-handle editor-range-handle-end", style: { left: `${(selectionEnd / (buffer.duration || 1)) * 100}%` }, "aria-label": t.editor.audioSelEndAria, onPointerDown: (e) => {
                                                     e.stopPropagation();
                                                     rangeBarRef.current?.setPointerCapture(e.pointerId);
                                                     activeHandleRef.current = 'end';
                                                     setPlayheadSec(selectionEnd);
                                                     playScrubSnippet(selectionEnd);
-                                                } })] }), _jsxs("div", { className: "editor-range-labels", children: [_jsxs("span", { children: ["\uC120\uD0DD \uC2DC\uC791: ", formatTime(selectionStart)] }), _jsxs("span", { children: ["\uC120\uD0DD \uAE38\uC774: ", formatTime(Math.max(0, selectionEnd - selectionStart))] }), _jsxs("span", { children: ["\uC120\uD0DD \uB05D: ", formatTime(selectionEnd)] })] })] }), _jsxs("div", { className: "editor-transport", children: [_jsxs("div", { className: "editor-transport-left", children: [_jsxs("button", { type: "button", className: "text-btn", onClick: () => {
+                                                } })] }), _jsxs("div", { className: "editor-range-labels", children: [_jsx("span", { children: t.editor.audioSelStartLabel(formatTime(selectionStart)) }), _jsx("span", { children: t.editor.audioSelLenLabel(formatTime(Math.max(0, selectionEnd - selectionStart))) }), _jsx("span", { children: t.editor.audioSelEndLabel(formatTime(selectionEnd)) })] })] }), _jsxs("div", { className: "editor-transport", children: [_jsxs("div", { className: "editor-transport-left", children: [_jsxs("button", { type: "button", className: "text-btn", onClick: () => {
                                                     if (isPlaying) {
                                                         stopPlayback();
                                                     }
                                                     else {
                                                         startPlayback(playheadSec, buffer.duration);
                                                     }
-                                                }, children: [isPlaying ? _jsx(Pause, { size: 14, "aria-hidden": "true" }) : _jsx(Play, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: isPlaying ? '정지' : '전체 재생' })] }), _jsxs("button", { type: "button", className: "text-btn", onClick: () => startPlayback(selectionStart, selectionEnd), children: [_jsx(Play, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uC120\uD0DD \uAD6C\uAC04 \uC7AC\uC0DD" })] }), _jsxs("span", { className: "editor-time-readout", children: [formatTime(playheadSec), " / ", formatTime(buffer.duration)] })] }), _jsxs("div", { className: "editor-selection-inputs", children: [_jsxs("label", { children: ["\uC2DC\uC791(\uCD08)", _jsx("input", { type: "number", min: 0, max: buffer.duration, step: 0.1, value: selectionStart, onChange: (e) => setSelectionStart(Math.max(0, Number(e.target.value) || 0)) })] }), _jsxs("label", { children: ["\uB05D(\uCD08)", _jsx("input", { type: "number", min: 0, max: buffer.duration, step: 0.1, value: selectionEnd, onChange: (e) => setSelectionEnd(Math.min(buffer.duration, Number(e.target.value) || 0)) })] }), _jsx("button", { type: "button", className: "mini-btn", onClick: () => {
+                                                }, children: [isPlaying ? _jsx(Pause, { size: 14, "aria-hidden": "true" }) : _jsx(Play, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: isPlaying ? t.editor.audioStop : t.editor.audioPlayAll })] }), _jsxs("button", { type: "button", className: "text-btn", onClick: () => startPlayback(selectionStart, selectionEnd), children: [_jsx(Play, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: t.editor.audioPlaySelection })] }), _jsxs("span", { className: "editor-time-readout", children: [formatTime(playheadSec), " / ", formatTime(buffer.duration)] })] }), _jsxs("div", { className: "editor-selection-inputs", children: [_jsxs("label", { children: [t.editor.audioStartSec, _jsx("input", { type: "number", min: 0, max: buffer.duration, step: 0.1, value: selectionStart, onChange: (e) => setSelectionStart(Math.max(0, Number(e.target.value) || 0)) })] }), _jsxs("label", { children: [t.editor.audioEndSec, _jsx("input", { type: "number", min: 0, max: buffer.duration, step: 0.1, value: selectionEnd, onChange: (e) => setSelectionEnd(Math.min(buffer.duration, Number(e.target.value) || 0)) })] }), _jsx("button", { type: "button", className: "mini-btn", onClick: () => {
                                                     setSelectionStart(0);
                                                     setSelectionEnd(Number(buffer.duration.toFixed(2)));
-                                                }, children: "\uC804\uCCB4 \uC120\uD0DD" })] })] })] }), _jsxs("div", { className: "editor-controls-grid", children: [_jsxs("div", { className: "editor-control-card", children: [_jsx("h3", { children: "\uAD6C\uAC04 \uC790\uB974\uAE30 / \uC0AD\uC81C" }), _jsxs("p", { className: "editor-control-desc", children: ["\uD30C\uD615\uC744 \uB4DC\uB798\uADF8\uD574 \uC120\uD0DD\uD55C \uAD6C\uAC04(", formatTime(selectionStart), " ~ ", formatTime(selectionEnd), ")\uC744 \uD3B8\uC9D1\uD569\uB2C8\uB2E4."] }), _jsxs("div", { className: "editor-control-actions", children: [_jsxs("button", { type: "button", className: "text-btn", disabled: Boolean(busyMessage), onClick: handleTrimSelection, children: [_jsx(Scissors, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uC55E\uB4A4 \uC790\uB974\uAE30" })] }), _jsxs("button", { type: "button", className: "text-btn", disabled: Boolean(busyMessage), onClick: handleDeleteSelection, children: [_jsx(Trash2, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: "\uAD6C\uAC04 \uC9C0\uC6B0\uAE30" })] })] })] }), _jsxs("div", { className: "editor-control-card", children: [_jsx("h3", { children: "\uD398\uC774\uB4DC \uC778 / \uD398\uC774\uB4DC \uC544\uC6C3" }), _jsxs("div", { className: "editor-slider-row", children: [_jsx("label", { htmlFor: "fade-duration-input", children: "\uAE38\uC774(\uCD08)" }), _jsx("input", { id: "fade-duration-input", type: "number", min: 0.2, max: 30, step: 0.2, value: fadeDurationSec, onChange: (e) => setFadeDurationSec(Math.max(0.2, Number(e.target.value) || 1)) })] }), _jsxs("div", { className: "editor-control-actions", children: [_jsx("button", { type: "button", className: "text-btn", disabled: Boolean(busyMessage), onClick: handleFadeIn, children: _jsx("span", { children: "\uD398\uC774\uB4DC \uC778" }) }), _jsx("button", { type: "button", className: "text-btn", disabled: Boolean(busyMessage), onClick: handleFadeOut, children: _jsx("span", { children: "\uD398\uC774\uB4DC \uC544\uC6C3" }) })] })] }), _jsxs("div", { className: "editor-control-card", children: [_jsx("h3", { children: "\uB192\uB0AE\uC774 \uC870\uC815 (\uBC18\uC74C)" }), _jsxs("div", { className: "editor-slider-row", children: [_jsx("input", { type: "range", "aria-label": "\uB192\uB0AE\uC774 \uBC18\uC74C", min: -12, max: 12, step: 1, value: pitchSemitones, onChange: (e) => setPitchSemitones(Number(e.target.value)) }), _jsxs("span", { className: "editor-value-badge", children: [pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones, " st"] })] }), _jsx("div", { className: "editor-control-actions", children: _jsx("button", { type: "button", className: "text-btn", disabled: pitchSemitones === 0 || Boolean(busyMessage), onClick: handleApplyPitch, children: _jsx("span", { children: "\uB192\uB0AE\uC774 \uC801\uC6A9" }) }) })] }), _jsxs("div", { className: "editor-control-card", children: [_jsx("h3", { children: "\uC18C\uB9AC \uBCFC\uB968 \uC870\uC808" }), _jsxs("div", { className: "editor-slider-row", children: [_jsx(Volume2, { size: 14, "aria-hidden": "true" }), _jsx("input", { type: "range", "aria-label": "\uC18C\uB9AC \uBCFC\uB968 \uBE44\uC728", min: 10, max: 200, step: 5, value: volumePct, onChange: (e) => setVolumePct(Number(e.target.value)) }), _jsxs("span", { className: "editor-value-badge", children: [volumePct, "%"] })] }), _jsx("div", { className: "editor-control-actions", children: _jsx("button", { type: "button", className: "text-btn", disabled: volumePct === 100 || Boolean(busyMessage), onClick: handleApplyVolume, children: _jsx("span", { children: "\uBCFC\uB968 \uC801\uC6A9" }) }) })] })] }), (busyMessage || statusMessage) && (_jsx("div", { className: "editor-status-bar", role: "status", "aria-live": "polite", children: busyMessage ?? statusMessage }))] }))] }));
+                                                }, children: t.editor.audioSelectAll })] })] })] }), _jsxs("div", { className: "editor-controls-grid", children: [_jsxs("div", { className: "editor-control-card", children: [_jsx("h3", { children: t.editor.audioCutDeleteTitle }), _jsx("p", { className: "editor-control-desc", children: t.editor.audioCutDeleteDesc(formatTime(selectionStart), formatTime(selectionEnd)) }), _jsxs("div", { className: "editor-control-actions", children: [_jsxs("button", { type: "button", className: "text-btn", disabled: Boolean(busyMessage), onClick: handleTrimSelection, children: [_jsx(Scissors, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: t.editor.audioTrim })] }), _jsxs("button", { type: "button", className: "text-btn", disabled: Boolean(busyMessage), onClick: handleDeleteSelection, children: [_jsx(Trash2, { size: 14, "aria-hidden": "true" }), _jsx("span", { children: t.editor.audioDeleteRange })] })] })] }), _jsxs("div", { className: "editor-control-card", children: [_jsx("h3", { children: t.editor.audioFadeTitle }), _jsxs("div", { className: "editor-slider-row", children: [_jsx("label", { htmlFor: "fade-duration-input", children: t.editor.audioDurationSec }), _jsx("input", { id: "fade-duration-input", type: "number", min: 0.2, max: 30, step: 0.2, value: fadeDurationSec, onChange: (e) => setFadeDurationSec(Math.max(0.2, Number(e.target.value) || 1)) })] }), _jsxs("div", { className: "editor-control-actions", children: [_jsx("button", { type: "button", className: "text-btn", disabled: Boolean(busyMessage), onClick: handleFadeIn, children: _jsx("span", { children: t.editor.audioFadeIn }) }), _jsx("button", { type: "button", className: "text-btn", disabled: Boolean(busyMessage), onClick: handleFadeOut, children: _jsx("span", { children: t.editor.audioFadeOut }) })] })] }), _jsxs("div", { className: "editor-control-card", children: [_jsx("h3", { children: t.editor.audioPitchTitle }), _jsxs("div", { className: "editor-slider-row", children: [_jsx("input", { type: "range", "aria-label": t.editor.audioPitchAria, min: -12, max: 12, step: 1, value: pitchSemitones, onChange: (e) => setPitchSemitones(Number(e.target.value)) }), _jsxs("span", { className: "editor-value-badge", children: [pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones, " st"] })] }), _jsx("div", { className: "editor-control-actions", children: _jsx("button", { type: "button", className: "text-btn", disabled: pitchSemitones === 0 || Boolean(busyMessage), onClick: handleApplyPitch, children: _jsx("span", { children: t.editor.audioApplyPitch }) }) })] }), _jsxs("div", { className: "editor-control-card", children: [_jsx("h3", { children: t.editor.audioVolumeTitle }), _jsxs("div", { className: "editor-slider-row", children: [_jsx(Volume2, { size: 14, "aria-hidden": "true" }), _jsx("input", { type: "range", "aria-label": t.editor.audioVolumeAria, min: 10, max: 200, step: 5, value: volumePct, onChange: (e) => setVolumePct(Number(e.target.value)) }), _jsxs("span", { className: "editor-value-badge", children: [volumePct, "%"] })] }), _jsx("div", { className: "editor-control-actions", children: _jsx("button", { type: "button", className: "text-btn", disabled: volumePct === 100 || Boolean(busyMessage), onClick: handleApplyVolume, children: _jsx("span", { children: t.editor.audioApplyVolume }) }) })] })] }), (busyMessage || statusMessage) && (_jsx("div", { className: "editor-status-bar", role: "status", "aria-live": "polite", children: busyMessage ?? statusMessage }))] }))] }));
 }

@@ -110,7 +110,7 @@ export default function EditorPane({
       onDrop={handleDropFiles}
     >
       <div className="browser-tabbar editor-tabbar">
-        <div className="browser-tabs" role="tablist" aria-label="편집기 탭">
+        <div className="browser-tabs" role="tablist" aria-label={t.editor.tabsAria}>
           {tabs.map((tab) => {
             const isActive = tab.id === activeTabId;
             return (
@@ -138,8 +138,8 @@ export default function EditorPane({
                   type="button"
                   className="browser-tab-close"
                   onClick={() => onCloseTab(tab.id)}
-                  aria-label={`${tab.title} 탭 닫기`}
-                  title="탭 닫기"
+                  aria-label={t.editor.closeTabAria(tab.title)}
+                  title={t.editor.closeTabTitle}
                 >
                   <X size={12} aria-hidden="true" />
                 </button>
@@ -192,6 +192,7 @@ export default function EditorPane({
               {tab.kind === 'audio' ? (
                 <AudioEditorPane
                   filePath={tab.filePath}
+                  t={t}
                   onSelectFilePath={(nextPath) => onUpdateTabFile(tab.id, nextPath)}
                   onRequestPickFile={() => setPickerTarget({ tabId: tab.id, mode: 'media' })}
                 />
@@ -211,6 +212,7 @@ export default function EditorPane({
       <FilePickerModal
         isOpen={Boolean(pickerTarget)}
         mode={pickerTarget?.mode ?? 'media'}
+        t={t}
         onClose={() => setPickerTarget(null)}
         onSelect={(selectedPath) => {
           if (pickerTarget) {

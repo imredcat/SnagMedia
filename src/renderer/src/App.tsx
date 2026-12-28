@@ -376,7 +376,7 @@ export default function App() {
                   type="button"
                   className="icon-btn"
                   onClick={() => setUpdateDismissed(true)}
-                  aria-label="업데이트 창 닫기"
+                  aria-label={t.app.closeUpdateDialog}
                 >
                   <X size={14} aria-hidden="true" />
                 </button>
@@ -385,7 +385,7 @@ export default function App() {
 
             <div className="update-dialog-body">
               <p className="update-version-meta">
-                현재 버전 v{updateState.currentVersion} → 최신 버전 v{updateState.latestVersion}
+                {t.app.updateVersionMeta(updateState.currentVersion, updateState.latestVersion ?? '')}
               </p>
 
               <div className="update-notes-box">
